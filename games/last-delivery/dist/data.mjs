@@ -61,7 +61,11 @@ export const ITEMS={
  toxicbottle:item('toxicbottle','독무병','consumable','any',1,1,56,18,2,'전투 시작 · 중독 8중첩','전투가 시작되면 한 번 던져 8 피해와 중독 8중첩을 가한다.',{trigger:'start',damage:8,poison:8,fx:'venom-rain'}),
  bloodpill:item('bloodpill','혈기단','consumable','any',1,1,57,18,2,'체력 50% 이하 · 회복과 내공','체력이 50% 이하가 되면 체력 25와 내공 4를 회복한다. 한 번 사용.',{trigger:'lowhp',threshold:.5,heal:25,energy:4}),
  revitalizer:item('revitalizer','회생고','consumable','any',1,2,58,26,3,'체력 25% 이하 · 80 회복','체력이 25% 이하가 되면 체력을 80 회복하고 중독을 제거한다. 치명상을 대신 막아 주지는 않는다.',{trigger:'lowhp',threshold:.25,heal:80,cleanse:true}),
- plumwine:item('plumwine','매화주','consumable','any',1,2,59,18,2,'전투 시작 · 내공 4 · 방어막 12','전투가 시작되면 한 번 마셔 내공 4와 방어막 12를 얻는다.',{trigger:'start',energy:4,shield:12})
+ plumwine:item('plumwine','매화주','consumable','any',1,2,59,18,2,'전투 시작 · 내공 4 · 방어막 12','전투가 시작되면 한 번 마셔 내공 4와 방어막 12를 얻는다.',{trigger:'start',energy:4,shield:12}),
+ commandtoken:item('commandtoken','적운 군령패','support','any',1,1,60,0,2,'보따리 · 3타마다 무기 강공 ×1.5','보따리에 넣으면 보유자의 무기 공격 중 세 번째마다 강공이 나가 피해가 1.5배가 된다. 강공 직전에는 강공 준비 알림이 뜬다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,heavyEvery:3,heavyMultiplier:1.5}),
+ executionwrit:item('executionwrit','처형령','support','any',1,1,61,0,2,'보따리 · 기혈 35% 이하 대상 피해 ×1.4','보따리에 넣으면 기혈이 35% 이하인 상대에게 가하는 무기 공격과 무공의 피해가 1.4배가 된다. 무공 자체의 마무리 배율과 곱해진다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,executeThreshold:.35,executeMultiplier:1.4}),
+ qidrainseal:item('qidrainseal','흡공부','support','any',1,1,62,0,2,'보따리 · 무공 적중 시 상대 내공 −1.5','보따리에 넣으면 보유자의 무공이 적중할 때마다 상대 내공을 1.5 소모시킨다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,qiDrain:1.5}),
+ sealedmanual:item('sealedmanual','적운비전(봉인)','support','any',2,2,63,0,3,'보따리 · 기혈 50% 이하 시 각성','평소에는 효과가 없으나, 보유자의 기혈이 50% 이하가 되는 순간 한 번 깨어나 전투가 끝날 때까지 공격 속도 +20%, 피해 +10%를 얻고 내공을 가득 채운다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,awakenThreshold:.5,awakenBonuses:{speed:.2,damage:.1},awakenFullEnergy:true})
 };
 // Footprints are an assembly language, not rarity decoration. Keep each item's
 // occupied-cell budget while giving related gear complementary edges and slots.
@@ -166,27 +170,41 @@ const ITEM_FIT_HINTS={
 };
 for(const [id,fitHint] of Object.entries(ITEM_FIT_HINTS))ITEMS[id].fitHint=fitHint;
 
+export const BASE_KITS=['sword','saber','spear','dart','fist'];
 export const KITS={
  sword:{name:'유운검객',weapon:'sword',art:'swordbook',support:'stone',desc:'빠른 검격과 치명타, 방어 초식을 엮는 균형형.'},
  saber:{name:'벽력도객',weapon:'saber',art:'saberbook',support:'stone',desc:'묵직한 일격, 출혈, 마무리 초식으로 압도한다.'},
  spear:{name:'유성창수',weapon:'spear',art:'spearbook',support:'tassel',desc:'관통과 연속 찌르기로 단단한 방어를 뚫는다.'},
  dart:{name:'낙성암수',weapon:'darts',art:'dartbook',support:'poison',desc:'다수의 암기로 중독과 출혈을 빠르게 쌓는다.'},
- fist:{name:'쇄석권사',weapon:'gauntlet',art:'fistbook',support:'armor',desc:'권장 연격에 회복과 보호 초식을 조합한다.'}
+ fist:{name:'쇄석권사',weapon:'gauntlet',art:'fistbook',support:'armor',desc:'권장 연격에 회복과 보호 초식을 조합한다.'},
+ sword2:{name:'매화검객',base:'sword',unlock:'kit-sword2',unlockCost:150,weapon:'sword',art:'swordguard',support:'silkwrap',desc:'매화호신의 보호막 뒤에서 비단검대로 검속을 올려 오래 버티며 베는 수비형.'},
+ saber2:{name:'혈하도객',base:'saber',unlock:'kit-saber2',unlockCost:150,weapon:'saber',art:'saberbleed',support:'redthread',desc:'혈하삼첩과 혈옥매듭으로 출혈을 겹겹이 쌓아 말려 죽이는 출혈형.'},
+ spear2:{name:'철벽창수',base:'spear',unlock:'kit-spear2',unlockCost:150,weapon:'spear',art:'cloudstep',support:'armor',desc:'철호심경과 운영보의 이중 방어막으로 버티며 찌르는 호위 창수.'},
+ dart2:{name:'봉혈암수',base:'dart',unlock:'kit-dart2',unlockCost:150,weapon:'darts',art:'dartstun',support:'stone',desc:'봉혈수로 적의 맥을 끊고 숫돌로 비도 위력을 끌어올리는 제어형.'},
+ fist2:{name:'청심권사',base:'fist',unlock:'kit-fist2',unlockCost:150,weapon:'gauntlet',art:'fistheal',support:'herbcase',desc:'청심장법의 기혈 회복을 약초함으로 키워 맞으면서 버티는 지구전형.'}
+};
+export const kitBase=(kit)=>KITS[kit]?.base||(KITS[kit]?kit:'sword');
+export const BATTLE_TIME_LIMIT=120;
+export const CONTRACTS={
+ rough:{id:'rough',name:'험로',desc:'모든 적의 기혈이 20% 증가한다.',enemyHpMultiplier:1.2},
+ empty:{id:'empty',name:'빈 전대',desc:'선금 없이 0은전으로 시작하고, 전투 승리 은전이 25% 줄어든다.',startGold:0,battleGoldMultiplier:.75,minBattleGold:1},
+ rush:{id:'rush',name:'급행',desc:'전투 제한 시간이 120초에서 85초로 줄어든다.',timeLimit:85}
 };
 export const ENEMIES=[
- {id:'bandit',name:'길목도적',title:'남의 길을 막는 자',portrait:3,body:0,backIndex:0,location:'안개 낀 산길',hp:110,damage:7,interval:2.8,armor:0,gold:22,pattern:'basic',quote:'보따리만 내려놓고 가. 목숨까지 탐내는 건 아니니까.',hint:'일정한 간격으로 공격한다. 무기와 무공을 맞대어 초식을 활성화하자.',description:'약재 상자를 보더니, 도적이 칼을 빼 들었다.',back:'mountain',units:1},
- {id:'spearman',name:'적운당 창수',title:'닫힌 나루',portrait:4,body:1,backIndex:1,location:'청하 나루다리',hp:150,damage:9,interval:3,armor:1,gold:28,pattern:'spear',specialEvery:3,quote:'오늘은 나루도, 다리도 닫혔다. 돌아가라.',hint:'세 번째 공격은 강한 찌르기. 방어막과 회복을 준비하자.',description:'통행 금지 팻말 아래, 적운당의 붉은 깃발이 걸려 있었다.',back:'bridge',units:1},
- {id:'assassin',name:'녹의 독침객',title:'봉인을 쫓는 그림자',portrait:5,body:2,backIndex:2,location:'낡은 주막',hp:190,damage:8,interval:2.6,armor:0,gold:30,pattern:'poison',specialEvery:3,poison:2,quote:'장부를 읽었나? 아직이라면, 모른 채 죽는 편이 낫다.',hint:'독침으로 중독을 쌓는다. 청독산이나 회복 초식이 유용하다.',description:'문이 닫히자, 등잔 뒤에서 가느다란 침이 날아왔다.',back:'inn',units:1},
- {id:'duelist',name:'쌍도객 설호',title:'달빛을 가르는 두 칼',portrait:3,body:3,backIndex:0,location:'검푸른 대숲',hp:235,damage:10,interval:2.4,armor:1,gold:32,pattern:'duelist',specialEvery:3,quote:'네 이름을 들었다. 몰락한 표국의 마지막 표사라지.',hint:'세 번째 공격은 빠른 연격. 방어막·반격·회피 조합을 시험하자.',description:'대숲 사이로 두 자루의 곡도가 서로 다른 궤적을 그렸다.',back:'bamboo',units:1},
- {id:'checkpoint',name:'철갑병과 길목도적',title:'약재에 매겨진 통행세',portrait:4,body:4,minions:[0],backIndex:1,location:'수로 검문소',hp:290,damage:12,interval:2.9,armor:3,gold:38,pattern:'armored',specialEvery:3,shield:24,quote:'관가의 물자라면 통행세부터 내라. 사람 목숨도 공짜가 아니다.',hint:'철갑과 방어막으로 버틴다. 관통·중독·출혈이 유리하다.',description:'창고에서 나온 구휼 상자가 검문소 뒤편에 쌓여 있었다.',back:'ferry',units:2},
- {id:'executor',name:'집행관 진백',title:'돌아갈 수 있는 마지막 길',portrait:4,body:5,backIndex:2,location:'폐역참',hp:380,damage:15,interval:3,armor:2,gold:46,pattern:'executor',specialEvery:3,quote:'표국 하나 다시 세울 돈을 주겠다. 장부만 두고 떠나라.',hint:'세 번째 공격은 처형 일격. 제어 초식이나 충분한 회복을 준비하자.',description:'젖은 장부 위에 금괴 하나가 놓였다. 연우는 손을 대지 않았다.',back:'relay',units:1},
- {id:'levee',name:'추격 창수와 독침객',title:'물길마저 닫히기 전에',portrait:5,body:1,minions:[2],backIndex:1,location:'성 밖 제방',hp:420,damage:14,interval:2.6,armor:2,gold:40,pattern:'duo',specialEvery:3,poison:2,quote:'성까지 가지 못한다. 물러설 길도 이제 없다.',hint:'연속 공격과 독침이 함께 온다. 약품을 창고에 두지 말고 보따리에 넣자.',description:'멀리 성벽이 보였지만, 제방 양쪽에서 발소리가 좁혀 왔다.',back:'levee',units:2},
- {id:'warehouse',name:'적운당 술사와 철갑병',title:'창고 안의 굶주림',portrait:4,body:6,minions:[4],backIndex:2,location:'구휼 창고',hp:510,damage:16,interval:2.9,armor:3,gold:44,pattern:'channeler',specialEvery:3,shield:30,quote:'이 물자는 당의 것이다. 굶주린 자에게 나눠 줄 의무는 없어.',hint:'기공 공격이 내공을 소모시킨다. 내공 회복 심법과 기본 공격 강화가 유용하다.',description:'구휼소의 인장이 찍힌 자루들이 천장까지 쌓여 있었다.',back:'warehouse',units:2},
- {id:'gatekeepers',name:'성문 쌍도객과 창수',title:'열어야 할 문',portrait:3,body:3,minions:[1],backIndex:3,location:'청하성 남문',hp:580,damage:17,interval:2.8,armor:3,gold:48,pattern:'gate',specialEvery:3,quote:'당주님의 명령이다. 아무도 문을 통과할 수 없다.',hint:'빠른 연격 뒤에 강한 찌르기가 온다. 마지막 정비를 위한 물자를 아끼지 말자.',description:'문 안쪽에서 아이의 울음소리가 들렸다. 연우가 보따리 끈을 고쳐 맸다.',back:'gate',units:2},
- {id:'gwoakjin',name:'적운당주 곽진',title:'닫힌 문 앞의 마지막 표행',portrait:4,body:7,backIndex:3,location:'청하성 문루 광장',hp:760,damage:18,interval:2.8,armor:4,gold:0,pattern:'boss',specialEvery:3,intensifyAt:.5,phaseThreshold:.5,phaseDamage:1.35,phaseSpeed:1.25,phase2:{damage:1.35,interval:.8,armor:2},quote:'표사 하나가 세상을 바꿀 수 있을 것 같으냐?',hint:'연마된 무기와 세 가지 비급을 갖춘 마지막 상대다. 보따리의 회복·방어 연결을 살펴보고 대비하자.',description:'곽진은 성문 한가운데 섰다. 문 너머에는 약을 기다리는 사람들이 있었다.',back:'plaza',units:1}
+ {id:'bandit',name:'길목도적',title:'남의 길을 막는 자',portrait:3,body:0,backIndex:0,location:'안개 낀 산길',hp:110,damage:7,interval:2.8,armor:0,gold:22,pattern:'basic',quote:'보따리만 내려놓고 가. 목숨까지 탐내는 건 아니니까.',hint:'무공 없이 기본 무기로만 일정하게 공격한다. 무기와 비급을 맞대어 초식을 활성화하자.',description:'약재 상자를 보더니, 도적이 칼을 빼 들었다.',back:'mountain',units:1},
+ {id:'spearman',name:'적운당 창수',title:'닫힌 나루',portrait:4,body:1,backIndex:1,location:'청하 나루다리',hp:150,damage:9,interval:3,armor:1,gold:28,pattern:'spear',specialEvery:3,quote:'오늘은 나루도, 다리도 닫혔다. 돌아가라.',hint:'적운 군령패를 지녀 세 번째 무기 공격마다 강공이 온다. 방어막과 회복을 준비하자.',description:'통행 금지 팻말 아래, 적운당의 붉은 깃발이 걸려 있었다.',back:'bridge',units:1},
+ {id:'assassin',name:'녹의 독침객',title:'봉인을 쫓는 그림자',portrait:5,body:2,backIndex:2,location:'낡은 주막',hp:190,damage:8,interval:2.6,armor:0,gold:30,pattern:'poison',specialEvery:3,poison:2,quote:'장부를 읽었나? 아직이라면, 모른 채 죽는 편이 낫다.',hint:'독낭을 무기에 붙여 적중마다 중독을 쌓는다. 청독산이나 회복 수단을 준비하자.',description:'문이 닫히자, 등잔 뒤에서 가느다란 침이 날아왔다.',back:'inn',units:1},
+ {id:'duelist',name:'쌍도객 설호',title:'달빛을 가르는 두 칼',portrait:3,body:3,backIndex:0,location:'검푸른 대숲',hp:235,damage:10,interval:2.4,armor:1,gold:32,pattern:'duelist',specialEvery:3,quote:'네 이름을 들었다. 몰락한 표국의 마지막 표사라지.',hint:'적운 군령패를 지녀 세 번째 무기 공격마다 강공이 온다. 방어막·반격·회피 조합으로 버텨 보자.',description:'대숲 사이로 두 자루의 곡도가 서로 다른 궤적을 그렸다.',back:'bamboo',units:1},
+ {id:'checkpoint',name:'철갑병과 길목도적',title:'약재에 매겨진 통행세',portrait:4,body:4,minions:[0],backIndex:1,location:'수로 검문소',hp:290,damage:12,interval:2.9,armor:3,gold:38,pattern:'armored',specialEvery:3,shield:24,quote:'관가의 물자라면 통행세부터 내라. 사람 목숨도 공짜가 아니다.',hint:'철호심경으로 방어력과 시작 방어막을 갖춘다. 관통·중독·출혈이 유리하다.',description:'창고에서 나온 구휼 상자가 검문소 뒤편에 쌓여 있었다.',back:'ferry',units:2},
+ {id:'executor',name:'집행관 진백',title:'돌아갈 수 있는 마지막 길',portrait:4,body:5,backIndex:2,location:'폐역참',hp:380,damage:15,interval:3,armor:2,gold:46,pattern:'executor',specialEvery:3,quote:'표국 하나 다시 세울 돈을 주겠다. 장부만 두고 떠나라.',hint:'처형령을 지녀 기혈이 35% 이하로 떨어지면 공격과 무공 피해가 크게 오른다. 방어막과 회복으로 기혈을 유지하자.',description:'젖은 장부 위에 금괴 하나가 놓였다. 연우는 손을 대지 않았다.',back:'relay',units:1},
+ {id:'levee',name:'추격 창수와 독침객',title:'물길마저 닫히기 전에',portrait:5,body:1,minions:[2],backIndex:1,location:'성 밖 제방',hp:420,damage:14,interval:2.6,armor:2,gold:40,pattern:'duo',specialEvery:3,poison:2,quote:'성까지 가지 못한다. 물러설 길도 이제 없다.',hint:'독낭이 붙은 무기로 중독을 쌓으며 무공을 펼친다. 청독산과 회복 약품을 창고에 두지 말고 보따리에 넣자.',description:'멀리 성벽이 보였지만, 제방 양쪽에서 발소리가 좁혀 왔다.',back:'levee',units:2},
+ {id:'warehouse',name:'적운당 술사와 철갑병',title:'창고 안의 굶주림',portrait:4,body:6,minions:[4],backIndex:2,location:'구휼 창고',hp:510,damage:16,interval:2.9,armor:3,gold:44,pattern:'channeler',specialEvery:3,shield:30,quote:'이 물자는 당의 것이다. 굶주린 자에게 나눠 줄 의무는 없어.',hint:'흡공부를 지녀 무공이 적중할 때마다 내공을 소모시킨다. 내공 회복 심법이나 기본 공격 강화가 유용하다.',description:'구휼소의 인장이 찍힌 자루들이 천장까지 쌓여 있었다.',back:'warehouse',units:2},
+ {id:'gatekeepers',name:'성문 쌍도객과 창수',title:'열어야 할 문',portrait:3,body:3,minions:[1],backIndex:3,location:'청하성 남문',hp:580,damage:17,interval:2.8,armor:3,gold:48,pattern:'gate',specialEvery:3,quote:'당주님의 명령이다. 아무도 문을 통과할 수 없다.',hint:'연마된 무기에 적운 군령패를 더해 세 번째 무기 공격마다 강공이 온다. 마지막 정비를 위한 물자를 아끼지 말자.',description:'문 안쪽에서 아이의 울음소리가 들렸다. 연우가 보따리 끈을 고쳐 맸다.',back:'gate',units:2},
+ {id:'gwoakjin',name:'적운당주 곽진',title:'닫힌 문 앞의 마지막 표행',portrait:4,body:7,backIndex:3,location:'청하성 문루 광장',hp:760,damage:18,interval:2.8,armor:4,gold:0,pattern:'boss',specialEvery:3,intensifyAt:.5,phaseThreshold:.5,phaseDamage:1.35,phaseSpeed:1.25,phase2:{damage:1.35,interval:.8,armor:2},quote:'표사 하나가 세상을 바꿀 수 있을 것 같으냐?',hint:'적운비전(봉인)을 품고 있어 기혈이 50% 이하가 되면 각성해 공격 속도와 피해가 오르고 내공이 가득 찬다. 후반 공세에 대비해 방어와 회복을 챙기자.',description:'곽진은 성문 한가운데 섰다. 문 너머에는 약을 기다리는 사람들이 있었다.',back:'plaza',units:1}
 ];
 export const STORY_VERSION=1;
 export const DELIVERY_CONTRACT=Object.freeze({version:1,total:200,advance:30,balance:170,payer:'청하상회',receiver:'청하성 구휼소',guarantor:'만복'});
+export const LEDGER_REWARDS=Object.freeze({clearBalance:DELIVERY_CONTRACT.balance,contractBonus:40,kitFirstClearBonus:80,defeatPerBattle:6,kitUnlockCost:150});
 const storyPage=(id,who,art,location,time,beat,text,extra={})=>({id,who,portrait:({연우:0,소연:1,만복:2,진백:4,곽진:4})[who]??0,art,location,time,beat,text,...extra});
 export const SCENES={
  opening:[
