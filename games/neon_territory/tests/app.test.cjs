@@ -578,7 +578,7 @@ test('game plays and captures cleanly when stage art fails to load or loads succ
   }
 });
 
-test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enabled, and footer shows v0.6.2', () => {
+test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enabled, and footer matches package version', () => {
   const makeNearlyWon = () => {
     const source = new Engine(); source.start();
     for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
@@ -589,13 +589,12 @@ test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enab
   };
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.6.2');
-  assert.match(html, /NEON TERRITORY <b>v0\.6\.2<\/b>/);
-  assert.match(html, /styles\.css\?v=0\.6\.2/);
-  assert.match(html, /engine\.js\?v=0\.6\.2/);
-  assert.match(html, /controls\.js\?v=0\.6\.2/);
-  assert.match(html, /progress\.js\?v=0\.6\.2/);
-  assert.match(html, /game\.js\?v=0\.6\.2/);
+  assert.match(pkg.version, /^0\.6\.\d+$/);
+  const v = pkg.version.replace(/\./g, '\\.');
+  assert.match(html, new RegExp(`NEON TERRITORY <b>v${v}</b>`));
+  for (const file of ['styles.css', 'engine.js', 'controls.js', 'progress.js', 'game.js']) {
+    assert.match(html, new RegExp(`${file.replace('.', '\\.')}\\?v=${v}`));
+  }
   const normal = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'load', audioMode: 'mock', reducedMotion: false });
   normal.click('overlay-action'); normal.key('ArrowDown'); normal.advance(150); normal.release('ArrowDown');
   assert.equal(normal.saved().snapshot.state, 'won');

@@ -9,7 +9,10 @@
   const S = 10, CW = 960, CH = 600, STEP = 1 / 120;
   const CAPTURE_REVEAL_TIME = 0.6, WIN_REVEAL_TIME = 1.5;
   const FREEZE_DURATION = 3, BOOST_DURATION = 6, ITEM_SCORE = 150;
-  const MUSIC_VOLUME = 0.055, MUSIC_LOOKAHEAD = 0.2;
+  const MUSIC_LOOKAHEAD = 0.2;
+  // Phone speakers drop everything below ~300 Hz, so touch devices get a louder mix with the bass doubled two octaves up.
+  const PHONE_SPEAKER = typeof window.matchMedia === 'function' && Boolean((window.matchMedia('(pointer: coarse)') || {}).matches);
+  const MUSIC_VOLUME = PHONE_SPEAKER ? 0.13 : 0.055;
   const MUSIC_BASS = [45, 41, 48, 43];
   const MUSIC_ARP = [
     [57, 60, 64, 69, 64, 60, 64, 67, 57, 60, 64, 69, 72, 69, 64, 60],
@@ -215,6 +218,7 @@
         const sub = musicStep % 16;
         if (sub % 2 === 0) {
           scheduleMusicVoice('sawtooth', midiToHz(MUSIC_BASS[bar]), musicNextTime, stepDur * 1.85, 0.52, 340);
+          if (PHONE_SPEAKER) scheduleMusicVoice('triangle', midiToHz(MUSIC_BASS[bar] + 24), musicNextTime, stepDur * 1.6, 0.24, 1400);
         }
         scheduleMusicVoice('triangle', midiToHz(MUSIC_ARP[bar][sub]), musicNextTime, stepDur * 1.32, sub % 4 === 0 ? 0.34 : 0.21, 1800);
         if (sub === 0) {
@@ -1182,6 +1186,9 @@
     $('music').addEventListener('click',()=>{progress.settings.music=!progress.settings.music;unlockAudio();updateMusic();save();syncMusic();});
   }
   document.addEventListener('pointerdown',unlockAudio,{passive:true});
+  // Android Chrome only counts a touch as a user gesture on release, so retry the unlock there too.
+  document.addEventListener('pointerup',unlockAudio,{passive:true});
+  document.addEventListener('touchend',unlockAudio,{passive:true});
   document.addEventListener('keydown',unlockAudio,{passive:true});
   $('dialog-close').addEventListener('click',closeDialog);
   $('dialog-confirm').addEventListener('click',()=>{const action=confirmAction;closeDialog();if(action)action();});
