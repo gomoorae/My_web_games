@@ -254,12 +254,25 @@ test('new game exposes start and stage selection, then keyboard drawing moves an
   assert.equal(app.saved().snapshot.state, 'playing');
 });
 
-test('mobile hold-to-move auto-arms into SEA, keeps moving while held still, changes direction while held, and stops immediately on release', () => {
+test('mobile hold-to-move requires draw-touch before leaving safe area, keeps moving while held still, changes direction while held, and stops immediately on release', () => {
   const app = boot(); app.click('overlay-action');
   const pad = app.$('swipe-pad');
-  // Hold and drag up on the swipe pad without tapping any draw button: autoDraw enters SEA automatically.
+  // Hold and drag up on the swipe pad without pressing draw-touch: must NOT enter SEA or start a trail.
   pad.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 100 });
   app.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 140 });
+  app.advance(200);
+  app.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 350 });
+  app.click('pause-touch');
+  assert.deepEqual(app.saved().snapshot.player, { x: 48, y: 59 });
+  assert.equal(app.saved().snapshot.trail.length, 0);
+  assert.equal(app.saved().snapshot.armed, false);
+  app.click('overlay-action');
+
+  // After clicking #draw-touch, dragging up enters SEA and starts a trail.
+  app.click('draw-touch');
+  assert.equal(app.$('draw-touch').getAttribute('aria-pressed'), 'true');
+  pad.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 400 });
+  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 440 });
   assert.equal(pad.dataset.dir, 'up');
   assert.equal(pad.classList.contains('active'), true);
   app.advance(200);
@@ -269,18 +282,19 @@ test('mobile hold-to-move auto-arms into SEA, keeps moving while held still, cha
   app.click('pause-touch');
   const yWhileHeld = app.saved().snapshot.player.y;
   assert.ok(yWhileHeld < 59 && yWhileHeld <= yAfterFirst);
+  assert.ok(app.saved().snapshot.trail.length > 0);
   app.click('overlay-action');
 
   // Re-touch, drag up then turn right without lifting to switch axis.
-  pad.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 500 });
-  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 540 });
+  pad.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 500 });
+  app.doc.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 540 });
   app.advance(150);
-  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 700 });
+  app.doc.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 700 });
   assert.equal(pad.dataset.dir, 'right');
   app.advance(200);
 
   // Lifting the finger immediately stops movement and clears pad indicator.
-  app.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 920 });
+  app.doc.dispatch('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 920 });
   assert.equal(pad.dataset.dir, '');
   assert.equal(pad.classList.contains('active'), false);
   assert.ok(pad.querySelectorAll('[data-dir]').every(node => !node.classList.contains('active')));
@@ -342,7 +356,8 @@ test('records and instructions remain reachable through the menu on landscape mo
   app.$('dialog-body').querySelectorAll('button').find(button => button.textContent === '플레이 방법').click();
   assert.match(app.$('dialog-body').textContent, /누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰/);
   assert.doesNotMatch(app.$('dialog-body').textContent, /톡 치면 멈춰|계속 움직여/);
-  assert.match(app.$('dialog-body').textContent, /자동으로 그어져/);
+  assert.doesNotMatch(app.$('dialog-body').textContent, /자동으로 그어져|자동 선 긋기|선이 자동으로/);
+  assert.match(app.$('dialog-body').textContent, /선 긋기 켜기/);
   assert.match(app.$('dialog-body').textContent, /기회 1개/);
 });
 
@@ -1222,6 +1237,15 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   app.click('overlay-action');
   const canvas = app.$('game');
   const pad = app.$('swipe-pad');
+  // Dragging up into SEA before pressing draw-touch must not start a trail.
+  canvas.dispatch('pointerdown', { pointerId: 10, pointerType: 'touch', clientX: 200, clientY: 200, button: 0, timeStamp: 50 });
+  app.doc.dispatch('pointermove', { pointerId: 10, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 70 });
+  app.advance(150);
+  app.doc.dispatch('pointerup', { pointerId: 10, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 90 });
+  assert.deepEqual(app.saved().snapshot.player, { x: 48, y: 59 });
+  assert.equal(app.saved().snapshot.trail.length, 0);
+
+  app.click('draw-touch');
   canvas.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 200, button: 0, timeStamp: 100 });
   app.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 140 });
   assert.equal(pad.dataset.dir, 'up');
@@ -1237,7 +1261,7 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   app.click('pause-touch');
   const afterCanvasLift = app.saved().snapshot;
   assert.equal(afterCanvasLift.player.x, 48, 'second finger never steered player horizontally');
-  assert.ok(afterCanvasLift.player.y < 59, 'dragging up on canvas auto-arms and enters SEA');
+  assert.ok(afterCanvasLift.player.y < 59, 'dragging up on canvas after clicking draw-touch enters SEA');
   assert.ok(afterCanvasLift.trail.length > 0);
   app.click('overlay-action');
   app.advance(200);
@@ -1260,7 +1284,7 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   app.click('pause-touch');
   assert.deepEqual(app.saved().snapshot.player, posAtCancel, 'pointercancel stops movement immediately');
 
-  // 2. Capture stops a still-held finger in place so auto-draw does not re-enter SEA until pushed >= 18px again.
+  // 2. Capture stops a still-held finger in place until pushed >= 18px again, and keeps safe ground without auto-drawing into SEA.
   const capSource = new Engine({ stageIndex: 2 }); capSource.start();
   for (const enemy of capSource.enemies) { enemy.x = 20.5; enemy.y = 5.5; }
   capSource.player = { x: 0, y: 29 }; capSource.anchor = { x: 0, y: 29 };
@@ -1287,7 +1311,7 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   assert.deepEqual(capApp.saved().snapshot.player, { x: 44, y: 29 }, 'held finger stays stopped after capture until pushed >=18px');
   assert.equal(capApp.saved().snapshot.trail.length, 0);
   capApp.click('overlay-action');
-  // Re-touch & capture scenario: pushing >= 18px without lifting after capture resumes movement.
+  // Re-touch & capture scenario: pushing >= 18px without lifting after capture resumes movement across the safe island, stopping at SEA until draw-touch is clicked.
   const capApp2 = boot({ progress: savedEngine(capSource), reducedMotion: true });
   const capPad2 = capApp2.$('swipe-pad');
   capApp2.click('overlay-action');
@@ -1301,7 +1325,16 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   capApp2.advance(500);
   capApp2.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 112, clientY: 60, timeStamp: 850 });
   capApp2.click('pause-touch');
-  assert.ok(capApp2.saved().snapshot.player.x > 51, 'pushing >=18px after capture resumes movement without lifting');
+  assert.equal(capApp2.saved().snapshot.player.x, 51, 'pushing >=18px after capture resumes movement across safe island without auto-entering SEA');
+  assert.equal(capApp2.saved().snapshot.trail.length, 0);
+  capApp2.click('overlay-action');
+  capApp2.click('draw-touch');
+  capPad2.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 60, clientY: 60, button: 0, timeStamp: 900 });
+  capApp2.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 90, clientY: 60, timeStamp: 940 });
+  capApp2.advance(200);
+  capApp2.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 90, clientY: 60, timeStamp: 1150 });
+  capApp2.click('pause-touch');
+  assert.ok(capApp2.saved().snapshot.player.x > 51, 'after clicking draw-touch, dragging leaves safe island into SEA');
   assert.ok(capApp2.saved().snapshot.trail.length > 0);
 
   // 3. Losing a life stops held movement even if the finger stays down through respawn.
@@ -1312,6 +1345,7 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   attacker.turn = 5; attacker.warning = 0; attacker.dashTime = 0;
   const hitApp = boot({ progress: savedEngine(hitSource) });
   hitApp.click('overlay-action');
+  hitApp.click('draw-touch');
   hitApp.$('swipe-pad').dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 100 });
   hitApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 140 });
   // Keep finger down (no pointerup) through collision and 1s respawn, and even drag further.
@@ -1355,19 +1389,28 @@ test('touch drag moves on canvas and pad only while held, stops on release/cance
   assert.equal(wallApp.saved().snapshot.trail.length, 0);
 });
 
-test('touch layout hides draw-touch button, keeps abort/pause visible, and configures swipe pad hint and touch-action', () => {
+test('touch layout shows draw-touch button, removes auto-draw badge, and configures swipe pad hint and touch-action', () => {
   const app = boot();
-  assert.equal(app.$('draw-touch').hidden, true);
-  assert.equal(app.$('draw-touch').getClientRects().length, 0);
+  assert.equal(app.$('draw-touch').hidden, false);
+  assert.equal(app.$('draw-touch').getAttribute('hidden'), null);
+  assert.ok(app.$('draw-touch').getClientRects().length > 0);
+  assert.equal(app.doc.querySelector('.auto-draw-badge'), null);
   assert.equal(app.$('abort-touch').hidden, false);
   assert.equal(app.$('pause-touch').hidden, false);
   assert.equal(app.$('draw').hidden, false);
   assert.ok(app.$('swipe-pad'));
   assert.equal(app.$('swipe-pad').querySelectorAll('[data-dir]').length, 4);
 
+  assert.doesNotMatch(app.$('overlay-copy').textContent, /자동으로 그어져|자동 선 긋기|선이 자동으로/);
+  assert.match(app.$('overlay-copy').textContent, /선 긋기 켜기/);
+  app.click('overlay-action');
+  assert.doesNotMatch(app.$('status').textContent, /자동으로 그어져|자동 선 긋기|선이 자동으로/);
+  assert.match(app.$('status').textContent, /선 긋기 켜기/);
+
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /누른 채 밀면 그 방향으로 이동 · 손을 떼면 멈춤/);
-  assert.match(html, /자동 선 긋기/);
+  assert.match(html, /선 긋기 켜기/);
+  assert.doesNotMatch(html, /자동 선 긋기|자동으로 그어져|선이 자동으로/);
   assert.doesNotMatch(html, /톡 치면 멈춤|톡 쳐서 멈춤|톡 멈춤|계속 움직여/);
 
   const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
@@ -1375,5 +1418,9 @@ test('touch layout hides draw-touch button, keeps abort/pause visible, and confi
   assert.match(css, /\.swipe-pad\.active\{/);
   assert.doesNotMatch(css, /\.swipe-pad\.latched/);
   assert.match(css, /canvas\{[^}]*touch-action:none[^}]*user-select:none/);
-  assert.match(css, /\.touch-actions #draw-touch\{display:none\}/);
+  assert.doesNotMatch(css, /\.touch-actions #draw-touch\{display:none\}/);
+  assert.doesNotMatch(css, /\.auto-draw-badge/);
+  for (const match of css.matchAll(/\.touch-actions button\{[^}]*min-height:(\d+)px/g)) {
+    assert.ok(Number(match[1]) >= 44, `touch-actions button min-height must stay >= 44px, got ${match[1]}`);
+  }
 });

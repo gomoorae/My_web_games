@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const controlsModule = require('../controls.js');
-const { createControls, directionFromSwipe, SWIPE_THRESHOLD } = controlsModule;
+const { createControls, directionFromSwipe, SWIPE_THRESHOLD, TURN_THRESHOLD } = controlsModule;
 
 class Target {
   constructor() { this.listeners = new Map(); }
@@ -19,7 +19,7 @@ class Target {
   }
 }
 
-function setup() {
+function setup(extraOptions = {}) {
   const doc = new Target();
   const win = new Target();
   const pad = new Target();
@@ -70,7 +70,8 @@ function setup() {
     onDraw: () => callbacks.draw++, onAbort: () => callbacks.abort++, onPause: () => callbacks.pause++,
     onMenu: () => callbacks.menu++, onFullscreen: () => callbacks.fullscreen++,
     onChange: dir => callbacks.changes.push(dir),
-    onInputMode: mode => callbacks.modes.push(mode)
+    onInputMode: mode => callbacks.modes.push(mode),
+    ...extraOptions
   });
   function swipe(surface, startX, startY, endX, endY, { id = 1, pointerType = 'touch', button = 0, duration = 60, lift = true } = {}) {
     surface.dispatch('pointerdown', { pointerId: id, pointerType, button, clientX: startX, clientY: startY, timeStamp: clock });
@@ -185,26 +186,127 @@ test('continuous drag without lifting keeps direction when still, resets anchor 
   s.doc.dispatch('pointermove', { pointerId: 1, clientX: 150, clientY: 50, timeStamp: s.now() + 40 });
   assert.equal(s.controls.getDirection(), 'right');
 
-  // Moving less than 18px up from the new anchor keeps right.
-  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 150, clientY: 40, timeStamp: s.now() + 50 });
+  // Moving less than TURN_THRESHOLD (34px) up from the new anchor keeps right.
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 150, clientY: 30, timeStamp: s.now() + 50 });
   assert.equal(s.controls.getDirection(), 'right');
 
-  // Reaching >= 18px up from the new anchor immediately turns up.
-  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 150, clientY: 30, timeStamp: s.now() + 60 });
+  // Reaching >= 34px up from the new anchor turns up.
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 150, clientY: 16, timeStamp: s.now() + 60 });
   assert.equal(s.controls.getDirection(), 'up');
   assert.equal(s.indicator('up').active, true);
   assert.equal(s.indicator('right').active, false);
   assert.equal(s.pad.dataset.dir, 'up');
 
-  // Another turn left without lifting, then release stops immediately.
-  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 128, clientY: 30, timeStamp: s.now() + 80 });
+  // Another turn left (>= 34px) without lifting, then release stops immediately.
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 112, clientY: 16, timeStamp: s.now() + 80 });
   assert.equal(s.controls.getDirection(), 'left');
   assert.equal(s.indicator('left').active, true);
-  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 128, clientY: 30, timeStamp: s.now() + 100 });
+  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 112, clientY: 16, timeStamp: s.now() + 100 });
   assert.equal(s.controls.getDirection(), null);
   assert.ok(s.indicators.every(b => !b.active));
   assert.equal(s.pad.dataset.dir, '');
   assert.equal(s.pad.classList.contains('active'), false);
+});
+
+test('held direction resists sideways and diagonal drift, requires TURN_THRESHOLD for turns/reversals, and keeps 18px initial push', () => {
+  assert.equal(TURN_THRESHOLD, 34);
+
+  // First direction still triggers at SWIPE_THRESHOLD (18px).
+  const first = setup();
+  first.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: first.now() });
+  first.doc.dispatch('pointermove', { pointerId: 1, clientX: 67, clientY: 50, timeStamp: first.now() + 10 });
+  assert.equal(first.controls.getDirection(), null);
+  first.doc.dispatch('pointermove', { pointerId: 1, clientX: 68, clientY: 50, timeStamp: first.now() + 20 });
+  assert.equal(first.controls.getDirection(), 'right');
+  first.doc.dispatch('pointerup', { pointerId: 1, clientX: 68, clientY: 50, timeStamp: first.now() + 30 });
+
+  // Drift of 25px sideways while holding right does NOT turn; a clear 40px perpendicular swipe turns.
+  const turn = setup();
+  turn.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: turn.now() });
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 50, timeStamp: turn.now() + 20 });
+  assert.equal(turn.controls.getDirection(), 'right');
+  assert.deepEqual(turn.callbacks.changes, ['right']);
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 75, timeStamp: turn.now() + 40 });
+  assert.equal(turn.controls.getDirection(), 'right');
+  // Ambiguous diagonal (+30 along, +40 across: 40 < 1.6 * 30) also does NOT turn.
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 100, clientY: 90, timeStamp: turn.now() + 50 });
+  assert.equal(turn.controls.getDirection(), 'right');
+  // Clear 40px perpendicular swipe from anchor (70, 50) turns down and re-anchors to (70, 90).
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 90, timeStamp: turn.now() + 60 });
+  assert.equal(turn.controls.getDirection(), 'down');
+  assert.deepEqual(turn.callbacks.changes, ['right', 'down']);
+  // Perpendicular turn from vertical (down -> left) also requires clear sideways swipe.
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 45, clientY: 90, timeStamp: turn.now() + 80 });
+  assert.equal(turn.controls.getDirection(), 'down');
+  turn.doc.dispatch('pointermove', { pointerId: 1, clientX: 30, clientY: 90, timeStamp: turn.now() + 100 });
+  assert.equal(turn.controls.getDirection(), 'left');
+  turn.doc.dispatch('pointerup', { pointerId: 1, clientX: 30, clientY: 90, timeStamp: turn.now() + 120 });
+
+  // Slow diagonal drift while continuing to push right (+30 x, +12 y repeated) re-anchors and never turns.
+  const drift = setup();
+  drift.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: drift.now() });
+  drift.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 50, timeStamp: drift.now() + 20 });
+  assert.equal(drift.controls.getDirection(), 'right');
+  let x = 70, y = 50;
+  for (let i = 0; i < 6; i++) {
+    x += 30;
+    y += 12;
+    drift.doc.dispatch('pointermove', { pointerId: 1, clientX: x, clientY: y, timeStamp: drift.now() + 40 + i * 20 });
+    assert.equal(drift.controls.getDirection(), 'right');
+  }
+  // Total perpendicular drift reached 72px (> 34px) yet no turn or extra change event fired.
+  assert.deepEqual(drift.callbacks.changes, ['right']);
+  drift.doc.dispatch('pointerup', { pointerId: 1, clientX: x, clientY: y, timeStamp: drift.now() + 200 });
+
+  // Reversal needs TURN_THRESHOLD (34px) and -along >= 1.6 * across.
+  const rev = setup();
+  rev.pad.dispatch('pointerdown', { pointerId: 1, clientX: 100, clientY: 100, timeStamp: rev.now() });
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 100, timeStamp: rev.now() + 20 });
+  assert.equal(rev.controls.getDirection(), 'right');
+  // 33px back is not enough to reverse.
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 87, clientY: 100, timeStamp: rev.now() + 40 });
+  assert.equal(rev.controls.getDirection(), 'right');
+  // 40px back with 30px sideways drift (40 < 1.6 * 30) is not a clean reversal.
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 80, clientY: 130, timeStamp: rev.now() + 50 });
+  assert.equal(rev.controls.getDirection(), 'right');
+  // Exactly 34px straight back reverses to left and re-anchors to (86, 100).
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 86, clientY: 100, timeStamp: rev.now() + 60 });
+  assert.equal(rev.controls.getDirection(), 'left');
+  // Reversing back right from (86, 100) also needs >= 34px.
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 119, clientY: 100, timeStamp: rev.now() + 80 });
+  assert.equal(rev.controls.getDirection(), 'left');
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 100, timeStamp: rev.now() + 100 });
+  assert.equal(rev.controls.getDirection(), 'right');
+  // Vertical reversal (up -> down) needs >= 34px too.
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 60, timeStamp: rev.now() + 120 });
+  assert.equal(rev.controls.getDirection(), 'up');
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 93, timeStamp: rev.now() + 140 });
+  assert.equal(rev.controls.getDirection(), 'up');
+  rev.doc.dispatch('pointermove', { pointerId: 1, clientX: 120, clientY: 94, timeStamp: rev.now() + 160 });
+  assert.equal(rev.controls.getDirection(), 'down');
+  rev.doc.dispatch('pointerup', { pointerId: 1, clientX: 120, clientY: 94, timeStamp: rev.now() + 180 });
+
+  // Custom positive finite turnThreshold is respected; invalid values fall back to TURN_THRESHOLD (34px).
+  const custom = setup({ turnThreshold: 50 });
+  custom.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: custom.now() });
+  custom.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 50, timeStamp: custom.now() + 20 });
+  assert.equal(custom.controls.getDirection(), 'right');
+  custom.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 95, timeStamp: custom.now() + 40 });
+  assert.equal(custom.controls.getDirection(), 'right');
+  custom.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 100, timeStamp: custom.now() + 60 });
+  assert.equal(custom.controls.getDirection(), 'down');
+  custom.doc.dispatch('pointerup', { pointerId: 1, clientX: 70, clientY: 100, timeStamp: custom.now() + 80 });
+
+  for (const invalid of [0, -20, NaN, Infinity]) {
+    const fallback = setup({ turnThreshold: invalid });
+    fallback.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: fallback.now() });
+    fallback.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 50, timeStamp: fallback.now() + 20 });
+    fallback.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 83, timeStamp: fallback.now() + 40 });
+    assert.equal(fallback.controls.getDirection(), 'right', String(invalid));
+    fallback.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 84, timeStamp: fallback.now() + 60 });
+    assert.equal(fallback.controls.getDirection(), 'down', String(invalid));
+    fallback.doc.dispatch('pointerup', { pointerId: 1, clientX: 70, clientY: 84, timeStamp: fallback.now() + 80 });
+  }
 });
 
 test('pad arrow indicators only show held touch direction and stay off for keyboard or idle touch', () => {

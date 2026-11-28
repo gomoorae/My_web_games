@@ -7,6 +7,7 @@
   'use strict';
 
   const SWIPE_THRESHOLD = 18;
+  const TURN_THRESHOLD = 34;
 
   const DIRECTIONS = {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -36,6 +37,7 @@
     if (canvas && canvas !== pad) surfaces.push(canvas);
     const indicators = pad && pad.querySelectorAll ? Array.from(pad.querySelectorAll('[data-dir]')) : [];
     const swipeThreshold = Number.isFinite(options.swipeThreshold) && options.swipeThreshold > 0 ? options.swipeThreshold : SWIPE_THRESHOLD;
+    const turnThreshold = Number.isFinite(options.turnThreshold) && options.turnThreshold > 0 ? options.turnThreshold : TURN_THRESHOLD;
     const keys = new Map();
     const removers = [];
     let enabled = true;
@@ -175,7 +177,35 @@
     function applySwipeMove(x, y) {
       pointer.lastX = x;
       pointer.lastY = y;
-      const next = directionFromSwipe(x - pointer.anchorX, y - pointer.anchorY, swipeThreshold);
+      const dx = x - pointer.anchorX;
+      const dy = y - pointer.anchorY;
+      const dir = pointer.direction;
+      if (!dir) {
+        const next = directionFromSwipe(dx, dy, swipeThreshold);
+        if (next) {
+          pointer.anchorX = x;
+          pointer.anchorY = y;
+          pointer.direction = next;
+          if (!keys.size) setInputMode('touch');
+          publish();
+        }
+        return;
+      }
+      const horizontal = dir === 'left' || dir === 'right';
+      const along = horizontal ? (dir === 'right' ? dx : -dx) : (dir === 'down' ? dy : -dy);
+      const perp = horizontal ? dy : dx;
+      const across = Math.abs(perp);
+      if (along >= swipeThreshold && along >= across) {
+        pointer.anchorX = x;
+        pointer.anchorY = y;
+        return;
+      }
+      let next = null;
+      if (across >= turnThreshold && across >= 1.6 * Math.abs(along)) {
+        next = horizontal ? (perp < 0 ? 'up' : 'down') : (perp < 0 ? 'left' : 'right');
+      } else if (-along >= turnThreshold && -along >= 1.6 * across) {
+        next = horizontal ? (dir === 'right' ? 'left' : 'right') : (dir === 'down' ? 'up' : 'down');
+      }
       if (next) {
         pointer.anchorX = x;
         pointer.anchorY = y;
@@ -254,5 +284,5 @@
     };
   }
 
-  return { createControls, directionFromSwipe, SWIPE_THRESHOLD };
+  return { createControls, directionFromSwipe, SWIPE_THRESHOLD, TURN_THRESHOLD };
 });

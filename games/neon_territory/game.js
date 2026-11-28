@@ -450,7 +450,7 @@
   }
   function processEvents() {
     for(const event of engine.drainEvents()){
-      // Reset held touch direction after each capture so auto-draw never re-enters the dark ground unintentionally.
+      // Reset held touch direction after each capture so the player pauses on safe ground until pushing again.
       if(event.type==='capture'){showCapture(event);controls?.clearTouchDirection?.();save();}
       if(event.type==='itemSpawn'){sound('itemSpawn');}
       if(event.type==='itemPickup'){
@@ -552,7 +552,7 @@
     uiState=engine.state;document.body.dataset.gameState=engine.state;
     if(playing){$('overlay').hidden=true;return;}
     if(engine.state==='ready')setOverlay(`STAGE ${engine.stageIndex+1} / 10`,engine.stage.title,
-      `${engine.stageIndex===0?'PC는 방향키/WASD와 Space로 선을 그어. 모바일은 화면이나 패드를 누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰. 안전 영역 밖으로 나가면 선이 자동으로 그어져.':engine.stage.hint} 목표 ${engine.stage.goal}% · 적 ${engine.stage.count}마리.`,'게임 시작');
+      `${engine.stageIndex===0?"PC는 방향키/WASD와 Space로 선을 그어. 모바일은 화면이나 패드를 누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰. '선 긋기 켜기' 버튼을 누른 뒤 안전 영역 밖으로 나가면 선이 그어져.":engine.stage.hint} 목표 ${engine.stage.goal}% · 적 ${engine.stage.count}마리.`,'게임 시작');
     else if(engine.state==='paused')setOverlay(restored?'SAVED GAME':'PAUSED',restored?'하던 곳부터 이어가자.':'잠깐 쉬어가기',
       engine.trail.length?'그리던 선까지 그대로야. 계속하기를 누르면 움직여.':'계속하기를 누르면 멈춘 자리에서 이어져.','계속하기',`${engine.percent.toFixed(1)}% · ${timeText(engine.elapsed)} · ${engine.lives}회 남음`);
     else if(engine.state==='lost')setOverlay('TRY AGAIN','다시 땅을 넓혀볼까?',
@@ -567,7 +567,7 @@
     }
   }
   function startStage(index,showIntro=false) {
-    engine=new Engine({stageIndex:index,autoDraw:controls?.getInputMode()==='touch'});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
+    engine=new Engine({stageIndex:index});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
     clearShake();activeReveal=null;winReveal=null;lastCapturePos=null;skipRevealKey=null;musicStep=0;
     $('capture-toast').hidden=true;invalidateGround();ensureStageArt(index);resetClock();if(!showIntro)engine.start();
     message(`${engine.stage.title} · 빈 땅을 둘러싸고 안전 영역으로 돌아와. 모바일은 누른 채 밀어서 이동 · 손을 떼면 멈춤.`);
@@ -580,8 +580,7 @@
     else if(engine.state==='lost')return startStage(engine.stageIndex);
     else if(engine.state==='won')return startStage(engine.stageIndex+1,true);
     else if(engine.state==='complete')return startStage(0);
-    engine.autoDraw=controls?.getInputMode()==='touch';
-    restored=false;resetClock();message(engine.trail.length?'선을 안전 영역에 연결해.':engine.autoDraw?'화면을 누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰. 안전 영역 밖으로 나가면 선이 자동으로 그어져.':engine.armed?'선 긋기가 켜져 있어. 빈 땅으로 출발해.':'PC는 Space로 선 긋기 켜기, 모바일은 누른 채 밀면 선이 자동으로 그어지고 손을 떼면 멈춰.');
+    restored=false;resetClock();message(engine.trail.length?'선을 안전 영역에 연결해.':engine.armed?'선 긋기가 켜져 있어. 빈 땅으로 출발해.':"PC는 Space, 모바일은 '선 긋기 켜기' 버튼을 누른 뒤 안전 영역 밖으로 나가면 선이 그어져.");
     save();syncUI(true);focusGame();
   }
   function pauseGame() {
@@ -761,7 +760,7 @@
     openDialog('땅을 넓히는 방법','길게 그린 선도 양쪽에 적이 있으면 선만 확보돼. 적이 없는 쪽을 만들어야 땅이 채워져.');
     const items=[
       '① PC 조작: 방향키 / WASD를 누르는 동안 이동하고, Space로 선 긋기를 켠 뒤 빈 땅으로 출발해.',
-      '② 모바일 조작: 게임판이나 스와이프 패드를 누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰. 누른 채 다른 방향으로 밀면 방향이 바뀌고, 안전 영역 밖으로 나가면 선이 자동으로 그어져.',
+      "② 모바일 조작: 게임판이나 스와이프 패드를 누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰. 누른 채 다른 방향으로 밀면 방향이 바뀌고, '선 긋기 켜기' 버튼을 누른 뒤 안전 영역 밖으로 나가면 선이 그어져.",
       '③ 민트색 안전 영역에 선을 연결하면 적이 없는 쪽을 차지해.',
       '적이 미완성 선에 닿으면 기회 1개를 잃어. 내 선은 건널 수 없고, X / 긴급 귀환은 기회 1개를 쓰고 출발점으로 돌아와.',
       '안전 영역에서는 이동이 1.6배 빨라. 처음부터 있던 안전 섬은 확보할 땅의 계산에서 제외돼.',
@@ -1170,10 +1169,8 @@
   }
   controls=window.NeonControls.createControls({
     pad:$('swipe-pad'),canvas,isPlaying:()=>engine.state==='playing',isPaused:()=>engine.state==='paused',
-    onDraw:draw,onAbort:abort,onPause:togglePause,onMenu:stageMenu,onFullscreen:fullscreen,
-    onInputMode:mode=>{engine.autoDraw=mode==='touch';}
+    onDraw:draw,onAbort:abort,onPause:togglePause,onMenu:stageMenu,onFullscreen:fullscreen
   });
-  engine.autoDraw=controls.getInputMode()==='touch';
   $('overlay-action').addEventListener('click',activate);
   $('overlay-secondary').addEventListener('click',stageMenu);
   for(const id of ['draw','draw-touch']){const el=$(id);if(el)el.addEventListener('click',draw);}
