@@ -547,3 +547,89 @@ test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enab
   assert.equal(reduced.saved().snapshot.state, 'won');
   assert.equal(reduced.$('overlay').hidden, false);
 });
+
+test('active item effects render in HUD bars and shield badge and clear as timers expire', () => {
+  const source = new Engine(); source.start();
+  source.effects = { freeze: 2.4, boost: 4.5, shield: true };
+  const app = boot({ progress: savedEngine(source) });
+  assert.equal(app.$('hud-effects').hidden, false);
+  assert.equal(app.$('effect-freeze').hidden, false);
+  assert.equal(app.$('effect-freeze-fill').style.width, '80.0%');
+  assert.equal(app.$('effect-boost').hidden, false);
+  assert.equal(app.$('effect-boost-fill').style.width, '75.0%');
+  assert.equal(app.$('effect-shield').hidden, false);
+
+  app.click('overlay-action');
+  app.advance(2600);
+  assert.equal(app.$('effect-freeze').hidden, true);
+  assert.equal(app.$('effect-boost').hidden, false);
+  assert.equal(app.$('effect-shield').hidden, false);
+
+  app.advance(2200);
+  assert.equal(app.$('effect-boost').hidden, true);
+  assert.equal(app.$('effect-shield').hidden, false);
+  assert.equal(app.$('hud-effects').hidden, false);
+});
+
+test('itemPickup updates status text, score, HUD effect indicator, and plays SFX', () => {
+  const makeWithItem = (kind, life) => {
+    const source = new Engine(); source.start();
+    for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+    source.item = { kind, x: 48, y: 58, life };
+    const prog = savedEngine(source); prog.settings.music = false;
+    return prog;
+  };
+
+  const freezeApp = boot({ progress: makeWithItem('freeze', 10), audioMode: 'mock' });
+  assert.equal(freezeApp.$('hud-effects').hidden, true);
+  freezeApp.click('overlay-action');
+  freezeApp.key('Space'); freezeApp.key('ArrowUp'); freezeApp.advance(150); freezeApp.release('ArrowUp');
+  assert.equal(freezeApp.$('status').textContent, '얼음! 적이 3초 멈춰.');
+  assert.equal(freezeApp.saved().snapshot.score, 150);
+  assert.equal(freezeApp.$('hud-effects').hidden, false);
+  assert.equal(freezeApp.$('effect-freeze').hidden, false);
+  assert.ok(freezeApp.audioLog.oscillators > 0);
+
+  const boostApp = boot({ progress: makeWithItem('boost', 2.5), audioMode: 'mock' });
+  boostApp.click('overlay-action');
+  boostApp.key('Space'); boostApp.key('ArrowUp'); boostApp.advance(150); boostApp.release('ArrowUp');
+  assert.equal(boostApp.$('status').textContent, '질주! 6초 동안 선 긋기가 빨라져.');
+  assert.equal(boostApp.$('effect-boost').hidden, false);
+  assert.ok(boostApp.audioLog.oscillators > 0);
+});
+
+test('shieldUsed blocks enemy collision without losing a life, clears HUD badge, and help describes all items', () => {
+  const source = new Engine(); source.start();
+  for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+  source.toggleDraw(); source.move('up'); source.move('up');
+  source.effects.shield = true;
+  const attacker = source.enemies[0];
+  attacker.x = 47.1; attacker.y = 57.5; attacker.vx = attacker.baseSpeed; attacker.vy = 0;
+  attacker.turn = 5; attacker.warning = 0; attacker.dashTime = 0;
+
+  const prog = savedEngine(source); prog.settings.music = false;
+  const app = boot({ progress: prog, audioMode: 'mock' });
+  assert.equal(app.$('effect-shield').hidden, false);
+  app.click('overlay-action');
+  app.advance(150);
+  assert.equal(app.saved().snapshot.lives, 3);
+  assert.equal(app.saved().snapshot.trail.length, 0);
+  assert.equal(app.saved().snapshot.effects.shield, false);
+  assert.equal(app.$('status').textContent, '방패가 막았어! 기회는 그대로야.');
+  assert.equal(app.$('effect-shield').hidden, true);
+  assert.equal(app.$('hud-effects').hidden, true);
+  assert.ok(app.audioLog.oscillators > 0);
+
+  app.click('help');
+  const helpText = app.$('dialog-body').textContent;
+  assert.match(helpText, /아이템을 선으로 둘러싸거나 선을 그리며 지나가면 얻어\./);
+  assert.match(helpText, /얼음/);
+  assert.match(helpText, /방패/);
+  assert.match(helpText, /질주/);
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /아이템을 선으로 둘러싸거나 선을 그리며 지나가면 얻어\./);
+  assert.match(html, /얼음/);
+  assert.match(html, /방패/);
+  assert.match(html, /질주/);
+});

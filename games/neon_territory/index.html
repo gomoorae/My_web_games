@@ -27,6 +27,11 @@
     <section class="play-column" aria-label="게임 화면">
       <div class="hud">
         <div class="capture-stat"><strong id="percent">0.0%</strong><span id="goal-inline">목표 75%</span></div>
+        <div id="hud-effects" class="hud-effects" aria-label="켜진 효과" hidden>
+          <div id="effect-freeze" class="effect-chip effect-freeze" hidden><span class="effect-icon effect-freeze-icon" aria-hidden="true">❄&#xFE0E;</span><span class="effect-bar"><span id="effect-freeze-fill" class="effect-bar-fill"></span></span><span id="effect-freeze-time" class="effect-time">0.0s</span></div>
+          <div id="effect-boost" class="effect-chip effect-boost" hidden><span class="effect-icon effect-boost-icon" aria-hidden="true"></span><span class="effect-bar"><span id="effect-boost-fill" class="effect-bar-fill"></span></span><span id="effect-boost-time" class="effect-time">0.0s</span></div>
+          <div id="effect-shield" class="effect-chip effect-shield" aria-label="방패 효과 켜짐" hidden><span class="effect-icon effect-shield-icon" aria-hidden="true"></span><span class="effect-label">방패</span></div>
+        </div>
         <div class="hud-stats">
           <div class="stat score-stat"><span>점수</span><b id="score">0</b></div>
           <div class="stat time-stat"><span>시간</span><b id="time">00:00</b></div>
@@ -70,7 +75,7 @@
     <aside class="sidebar" aria-label="스테이지와 조작 안내">
       <div class="stage-card"><div class="eyebrow">STAGE <b id="stage-number">01</b> <span>/ 10</span></div><h2>빈틈을 찾아,<br>크게 차지해.</h2><p id="stage-description">적의 움직임을 읽고 돌아올 길부터 정해봐.</p></div>
       <div class="desktop-actions"><button id="draw" class="primary" type="button" aria-pressed="false" disabled>선 긋기 켜기 <kbd>SPACE</kbd></button><button id="abort" class="secondary danger" type="button" disabled>긴급 귀환 · ♥1 <kbd>X</kbd></button><button id="pause" class="secondary" type="button" disabled>일시정지 <kbd>ESC</kbd></button></div>
-      <div class="instructions"><h2>선을 잇는 법</h2><div class="key-row"><span>이동</span><kbd>WASD / 방향키</kbd></div><div class="key-row"><span>선 긋기 켜기</span><kbd>SPACE</kbd></div><p>민트색은 안전한 땅이야.<br>노란 선을 안전 영역에 연결하면<br><strong>적이 없는 구역</strong>을 차지해.</p><p class="danger-note">적이 선에 닿으면 ♥ 하나를 잃어.<br>길이 막히면 긴급 귀환을 사용해.</p></div>
+      <div class="instructions"><h2>선을 잇는 법</h2><div class="key-row"><span>이동</span><kbd>WASD / 방향키</kbd></div><div class="key-row"><span>선 긋기 켜기</span><kbd>SPACE</kbd></div><p>민트색은 안전한 땅이야.<br>노란 선을 안전 영역에 연결하면<br><strong>적이 없는 구역</strong>을 차지해.</p><p class="danger-note">적이 선에 닿으면 ♥ 하나를 잃어.<br>길이 막히면 긴급 귀환을 사용해.</p><div class="item-guide"><h3>아이템</h3><p>아이템을 선으로 둘러싸거나 선을 그리며 지나가면 얻어.</p><ul><li><b class="item-freeze">얼음</b> 적이 3초 동안 멈춰.</li><li><b class="item-shield">방패</b> 적과 한 번 부딪혀도 기회를 지켜.</li><li><b class="item-boost">질주</b> 6초 동안 선 긋기가 빨라져.</li></ul></div></div>
       <div class="secondary-links"><button id="records" class="quiet" type="button">내 기록</button><button id="help" class="quiet" type="button">플레이 방법</button></div>
       <p id="save-status" class="save-status">진행 상황은 이 브라우저에 저장돼.</p>
     </aside>

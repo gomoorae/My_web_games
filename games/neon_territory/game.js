@@ -8,6 +8,7 @@
   const dialogCard = document.querySelector('.dialog-card');
   const S = 10, CW = 960, CH = 600, STEP = 1 / 120;
   const CAPTURE_REVEAL_TIME = 0.6, WIN_REVEAL_TIME = 1.5;
+  const FREEZE_DURATION = 3, BOOST_DURATION = 6, ITEM_SCORE = 150;
   const MUSIC_VOLUME = 0.055, MUSIC_LOOKAHEAD = 0.2;
   const MUSIC_BASS = [45, 41, 48, 43];
   const MUSIC_ARP = [
@@ -19,6 +20,11 @@
   const reduced = (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)')) || {matches: false};
   const colors = {drifter:'#ff719d',ricochet:'#ba9cff',hunter:'#ffb96b',charger:'#72cbff'};
   const medalNames = {gold:'금메달',silver:'은메달',bronze:'동메달'};
+  const itemFeedback = {
+    freeze: {message:'얼음! 적이 3초 멈춰.',color:'#7ae6ff',sound:'itemFreeze'},
+    shield: {message:'방패! 적과 한 번 부딪혀도 기회를 지켜.',color:'#72fbd6',sound:'itemShield'},
+    boost: {message:'질주! 6초 동안 선 긋기가 빨라져.',color:'#ffd966',sound:'itemBoost'}
+  };
   const ground = document.createElement('canvas'); ground.width=CW; ground.height=CH;
   const g = ground.getContext('2d');
   const glow = document.createElement('canvas'); glow.width=CW; glow.height=CH;
@@ -35,7 +41,7 @@
   let progress=store.load(), engine=Engine.fromJSON(progress.snapshot) || new Engine();
   let restored=!!progress.snapshot && engine.state!=='ready';
   let controls, last=0, accumulator=0, lastHUD=0, lastSave=0, lastRevision=-1;
-  let particles=[], floatingTexts=[], captureGlow=0, toastTime=0, flash=0, uiState='';
+  let particles=[], floatingTexts=[], captureGlow=0, toastTime=0, flash=0, flashColor='255,70,110', uiState='';
   let shakeTime=0, shakeDuration=0, shakeStrength=0;
   let activeReveal=null, winReveal=null, lastCapturePos=null;
   let audioContext=null, audioUnlocked=false, musicPlaying=false, musicGain=null, musicStep=0, musicNextTime=0;
@@ -229,13 +235,24 @@
   }
   function sound(kind,large=false) {
     if(!progress.settings.sound||!audioContext||audioContext.state!=='running')return;
-    const notes=kind==='win'?[440,554,659,880]:kind==='loss'?[190,120]:kind==='capture'?(large?[440,659,880]:[440,587]):[330];
+    const profiles={
+      win:{notes:[440,554,659,880],type:'sine',peak:.065,step:.065,dur:.19},
+      loss:{notes:[190,120],type:'triangle',peak:.065,step:.065,dur:.19},
+      capture:{notes:large?[440,659,880]:[440,587],type:'sine',peak:.065,step:.065,dur:.19},
+      itemSpawn:{notes:[740,988],type:'sine',peak:.028,step:.045,dur:.11},
+      itemFreeze:{notes:[880,1175,1319],type:'sine',peak:.06,step:.055,dur:.18},
+      itemShield:{notes:[494,659,784],type:'sine',peak:.065,step:.06,dur:.2},
+      itemBoost:{notes:[523,659,784,1047],type:'triangle',peak:.06,step:.045,dur:.16},
+      item:{notes:[587,784,1047],type:'sine',peak:.06,step:.055,dur:.18},
+      shieldUsed:{notes:[587,440,784],type:'triangle',peak:.068,step:.05,dur:.2}
+    };
+    const profile=profiles[kind]||{notes:[330],type:'sine',peak:.065,step:.065,dur:.19};
     try {
-      notes.forEach((freq,i)=>{
-        const osc=audioContext.createOscillator(),gain=audioContext.createGain(),t=audioContext.currentTime+i*.065;
-        osc.type=kind==='loss'?'triangle':'sine';osc.frequency.setValueAtTime(freq,t);
-        gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.065,t+.012);gain.gain.exponentialRampToValueAtTime(.001,t+.19);
-        osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+.21);
+      profile.notes.forEach((freq,i)=>{
+        const osc=audioContext.createOscillator(),gain=audioContext.createGain(),t=audioContext.currentTime+i*profile.step;
+        osc.type=profile.type;osc.frequency.setValueAtTime(freq,t);
+        gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(profile.peak,t+.012);gain.gain.exponentialRampToValueAtTime(.001,t+profile.dur);
+        osc.connect(gain);gain.connect(audioContext.destination);osc.start(t);osc.stop(t+profile.dur+.02);
       });
     } catch (_) { /* Device audio can be interrupted independently. */ }
   }
@@ -377,9 +394,27 @@
   function processEvents() {
     for(const event of engine.drainEvents()){
       if(event.type==='capture'){showCapture(event);save();}
+      if(event.type==='itemSpawn'){sound('itemSpawn');}
+      if(event.type==='itemPickup'){
+        const info=itemFeedback[event.kind]||{message:'아이템을 얻었어!',color:'#72fbd6',sound:'item'};
+        message(info.message);
+        spawnFloatingScore(ITEM_SCORE,event,false);
+        burst((event.x+.5)*S,(event.y+.5)*S,info.color,26);
+        sound(info.sound);
+        syncEffectsHUD();lastHUD=0;save();
+      }
+      if(event.type==='shieldUsed'){
+        if (activeReveal) { activeReveal = null; lastRevision = -1; }
+        flash=reduced.matches?0:.38;flashColor='114,251,214';controls.clear();
+        triggerShake(4, 0.22);
+        message('방패가 막았어! 기회는 그대로야.');
+        burst((engine.player.x+.5)*S,(engine.player.y+.5)*S,'#72fbd6',24);
+        sound('shieldUsed');
+        syncEffectsHUD();lastHUD=0;save();
+      }
       if(event.type==='lifeLost'){
         if (activeReveal) { activeReveal = null; lastRevision = -1; }
-        flash=reduced.matches?0:.35;captureGlow=0;controls.clear();
+        flash=reduced.matches?0:.35;flashColor='255,70,110';captureGlow=0;controls.clear();
         triggerShake(11, 0.36);
         message(event.reason||'기회가 하나 줄었어. 안전 영역에서 다시 출발해.');
         burst((engine.player.x+.5)*S,(engine.player.y+.5)*S,'#ff719d',28);sound('loss');save();
@@ -399,6 +434,32 @@
     $('overlay-help').hidden=engine.state!=='ready';
     $('overlay-secondary').hidden=false;$('overlay-secondary').textContent='스테이지 선택';
   }
+  function syncEffectsHUD() {
+    const hud=$('hud-effects');
+    if(!hud)return;
+    const effects=engine.effects||{freeze:0,boost:0,shield:false};
+    const freezeOn=effects.freeze>0,boostOn=effects.boost>0,shieldOn=Boolean(effects.shield);
+    hud.hidden=!(freezeOn||boostOn||shieldOn);
+    if($('effect-freeze')){
+      $('effect-freeze').hidden=!freezeOn;
+      if(freezeOn){
+        const pct=clamp(effects.freeze/FREEZE_DURATION*100,0,100);
+        $('effect-freeze-fill').style.width=`${pct.toFixed(1)}%`;
+        $('effect-freeze-time').textContent=`${effects.freeze.toFixed(1)}s`;
+        $('effect-freeze').setAttribute('aria-label',`얼음 ${effects.freeze.toFixed(1)}초 남음`);
+      }
+    }
+    if($('effect-boost')){
+      $('effect-boost').hidden=!boostOn;
+      if(boostOn){
+        const pct=clamp(effects.boost/BOOST_DURATION*100,0,100);
+        $('effect-boost-fill').style.width=`${pct.toFixed(1)}%`;
+        $('effect-boost-time').textContent=`${effects.boost.toFixed(1)}s`;
+        $('effect-boost').setAttribute('aria-label',`질주 ${effects.boost.toFixed(1)}초 남음`);
+      }
+    }
+    if($('effect-shield'))$('effect-shield').hidden=!shieldOn;
+  }
   function syncUI(force=false) {
     const playing=engine.state==='playing',drawing=engine.trail.length>0;
     $('stage-number').textContent=String(engine.stageIndex+1).padStart(2,'0');
@@ -409,6 +470,7 @@
     $('time').textContent=timeText(engine.elapsed);$('score').textContent=Math.round(engine.score).toLocaleString('ko-KR');
     $('lives').textContent='♥'.repeat(engine.lives)+'♡'.repeat(3-engine.lives);
     $('lives').setAttribute('aria-label',`남은 기회 ${engine.lives}회`);
+    syncEffectsHUD();
     $('meter').style.width=`${engine.percent}%`;$('progress').setAttribute('aria-valuenow',engine.percent.toFixed(1));
     $('progress').setAttribute('aria-valuetext',`${engine.percent.toFixed(1)}%, 목표 ${engine.stage.goal}%`);
     $('mode').textContent=drawing?'선 연결 중':engine.armed?'선 긋기 준비':'안전 영역';
@@ -442,7 +504,7 @@
     }
   }
   function startStage(index,showIntro=false) {
-    engine=new Engine({stageIndex:index});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;
+    engine=new Engine({stageIndex:index});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
     shakeTime=0;shakeStrength=0;activeReveal=null;winReveal=null;lastCapturePos=null;musicStep=0;
     $('capture-toast').hidden=true;lastRevision=-1;ensureStageArt(index);resetClock();if(!showIntro)engine.start();
     message(`${engine.stage.title} · 선 긋기를 켠 뒤 빈 땅을 둘러싸고 안전 영역으로 돌아와.`);
@@ -643,7 +705,20 @@
     ];
     const list=document.createElement('ol');list.className='help-list';
     for(const text of items){const li=document.createElement('li');li.textContent=text;list.append(li);}
-    $('dialog-body').append(list);
+    const itemHeading=document.createElement('h3');itemHeading.textContent='아이템';
+    const itemIntro=document.createElement('p');itemIntro.textContent='아이템을 선으로 둘러싸거나 선을 그리며 지나가면 얻어.';
+    const itemList=document.createElement('ul');
+    for(const [cls,name,desc] of [
+      ['item-freeze','얼음(하늘색 눈송이): ','모든 적이 3초 동안 멈춰.'],
+      ['item-shield','방패(민트 방패): ','적과 한 번 부딪혀도 기회를 지켜. (확보하면 해제)'],
+      ['item-boost','질주(노란 번개): ','6초 동안 선 긋는 속도가 빨라져.']
+    ]){
+      const li=document.createElement('li');
+      const b=document.createElement('b');b.className=cls;b.textContent=name;
+      const span=document.createElement('span');span.textContent=desc;
+      li.append(b,span);itemList.append(li);
+    }
+    $('dialog-body').append(list,itemHeading,itemIntro,itemList);
   }
   async function fullscreen() {
     pauseGame();
@@ -671,7 +746,7 @@
       g.drawImage(art.canvas, 0, 0);
       g.restore();
 
-      // Initially safe interior terrain (excluding border): ~35% brightness art.
+      // Initially safe interior terrain (excluding border): ~75% brightness art + very faint mint tint.
       let hasInitial = false;
       maskCtx.clearRect(0, 0, CW, CH);
       maskCtx.fillStyle = '#091522';
@@ -690,7 +765,13 @@
         maskCtx.drawImage(art.canvas, 0, 0);
         maskCtx.globalCompositeOperation = 'source-over';
         g.save();
-        g.globalAlpha = 0.35;
+        g.globalAlpha = 0.75;
+        g.drawImage(maskCanvas, 0, 0);
+        maskCtx.globalCompositeOperation = 'source-in';
+        maskCtx.fillStyle = '#72fbd6';
+        maskCtx.fillRect(0, 0, CW, CH);
+        maskCtx.globalCompositeOperation = 'source-over';
+        g.globalAlpha = 0.12;
         g.drawImage(maskCanvas, 0, 0);
         g.restore();
       }
@@ -741,6 +822,112 @@
       if(!isRevealedSafe(cell+W)){g.moveTo(x*S,(y+1)*S);g.lineTo((x+1)*S,(y+1)*S);}
       if(!isRevealedSafe(cell-W)){g.moveTo(x*S,y*S);g.lineTo((x+1)*S,y*S);}
     }g.stroke();lastRevision=engine.revision;
+  }
+  function drawItem(item) {
+    const x = (item.x + 0.5) * S;
+    const y = (item.y + 0.5) * S;
+    const baseR = Math.min(16, Math.max(13, displayScale * 4.4));
+    const expiring = item.life <= 3;
+    let alpha = 1, scale = 1;
+    if (!reduced.matches) {
+      if (expiring) {
+        const blink = Math.sin(engine.elapsed * 26);
+        alpha = blink >= 0 ? 1 : 0.22;
+        scale = blink >= 0 ? 1.07 : 0.94;
+      } else {
+        const wave = 0.5 + 0.5 * Math.sin(engine.elapsed * 4.5);
+        alpha = 0.78 + 0.22 * wave;
+        scale = 0.95 + 0.1 * wave;
+      }
+    } else if (expiring) {
+      alpha = 0.85;
+    }
+    const r = baseR * scale;
+    const palette = item.kind === 'freeze'
+      ? {stroke: '#7ae6ff', fill: 'rgba(122, 230, 255, 0.22)', glow: '#5cd6ff'}
+      : item.kind === 'shield'
+        ? {stroke: '#72fbd6', fill: 'rgba(114, 251, 214, 0.24)', glow: '#55f2c8'}
+        : {stroke: '#ffd966', fill: 'rgba(255, 217, 102, 0.24)', glow: '#ffcf54'};
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8, 18, 34, 0.86)';
+    ctx.fill();
+    ctx.fillStyle = palette.fill;
+    ctx.fill();
+    ctx.strokeStyle = palette.stroke;
+    ctx.lineWidth = Math.max(1.8, displayScale * 0.75);
+    ctx.shadowColor = palette.glow;
+    ctx.shadowBlur = reduced.matches ? 0 : 12;
+    if (expiring) ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+
+    if (item.kind === 'freeze') {
+      const arm = r * 0.64, barbPos = arm * 0.58, barbLen = r * 0.24;
+      ctx.strokeStyle = '#a8f2ff';
+      ctx.lineWidth = Math.max(1.6, r * 0.13);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const cos = Math.cos(a), sin = Math.sin(a);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(cos * arm, sin * arm);
+        const bx = cos * barbPos, by = sin * barbPos;
+        for (const sign of [-1, 1]) {
+          const ba = a + sign * 0.78;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(ba) * barbLen, by + Math.sin(ba) * barbLen);
+        }
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#e5fbff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.kind === 'shield') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.62);
+      ctx.lineTo(r * 0.5, -r * 0.42);
+      ctx.lineTo(r * 0.46, r * 0.06);
+      ctx.quadraticCurveTo(r * 0.36, r * 0.44, 0, r * 0.64);
+      ctx.quadraticCurveTo(-r * 0.36, r * 0.44, -r * 0.46, r * 0.06);
+      ctx.lineTo(-r * 0.5, -r * 0.42);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(114, 251, 214, 0.36)';
+      ctx.fill();
+      ctx.strokeStyle = '#72fbd6';
+      ctx.lineWidth = Math.max(1.7, r * 0.14);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.4);
+      ctx.lineTo(0, r * 0.4);
+      ctx.strokeStyle = 'rgba(224, 255, 246, 0.7)';
+      ctx.lineWidth = Math.max(1, r * 0.08);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(r * 0.14, -r * 0.64);
+      ctx.lineTo(-r * 0.44, r * 0.06);
+      ctx.lineTo(-r * 0.02, r * 0.06);
+      ctx.lineTo(-r * 0.16, r * 0.64);
+      ctx.lineTo(r * 0.44, -r * 0.06);
+      ctx.lineTo(r * 0.02, -r * 0.06);
+      ctx.closePath();
+      ctx.fillStyle = '#ffe580';
+      ctx.fill();
+      ctx.strokeStyle = '#fff5cc';
+      ctx.lineWidth = Math.max(1, r * 0.08);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   function render(dt) {
     if(lastRevision!==engine.revision)paintGround();
@@ -837,16 +1024,20 @@
       ctx.shadowBlur=0;
     }
 
+    if(engine.item && !wonState) drawItem(engine.item);
+
     const enemyAlpha = winReveal ? Math.max(0, 1 - winReveal.elapsed / 0.45) : (wonState ? 0 : 1);
+    const frozen = Boolean(engine.effects && engine.effects.freeze > 0);
     if (enemyAlpha > 0) {
       for(const e of engine.enemies){
         const x=e.x*S,y=e.y*S,r=Math.max(9,displayScale*4);
         if(e.warning>0&&Number.isFinite(e.intentAngle)){
-          ctx.save();ctx.strokeStyle=colors[e.kind];ctx.globalAlpha=.75*enemyAlpha;ctx.lineWidth=Math.max(2,displayScale);ctx.setLineDash([7,6]);
+          ctx.save();ctx.strokeStyle=frozen?'#8cebff':colors[e.kind];ctx.globalAlpha=(frozen?.22:.75)*enemyAlpha;ctx.lineWidth=Math.max(2,displayScale);ctx.setLineDash([7,6]);
           ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(e.intentAngle)*65,y+Math.sin(e.intentAngle)*65);ctx.stroke();ctx.setLineDash([]);
-          ctx.beginPath();ctx.arc(x,y,r+6+Math.sin(engine.elapsed*18)*2,0,Math.PI*2);ctx.stroke();ctx.restore();
+          if(!frozen){ctx.beginPath();ctx.arc(x,y,r+6+Math.sin(engine.elapsed*18)*2,0,Math.PI*2);ctx.stroke();}
+          ctx.restore();
         }
-        ctx.save();ctx.globalAlpha=enemyAlpha;ctx.translate(x,y);ctx.strokeStyle=colors[e.kind]||colors.drifter;ctx.fillStyle='#0a1426';
+        ctx.save();ctx.globalAlpha=enemyAlpha;ctx.translate(x,y);ctx.strokeStyle=frozen?'#8cebff':(colors[e.kind]||colors.drifter);ctx.fillStyle=frozen?'#153b54':'#0a1426';
         ctx.lineWidth=Math.max(2,displayScale*.8);ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=reduced.matches?0:10;
         ctx.beginPath();
         if(e.kind==='charger'){
@@ -856,7 +1047,14 @@
         } else if(e.kind==='ricochet'){ctx.rect(-r*.7,-r*.7,r*1.4,r*1.4);}
         else{ctx.arc(0,0,r*.8,0,Math.PI*2);}
         ctx.fill();ctx.stroke();ctx.shadowBlur=0;
-        ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(-2,-2,4,4);ctx.restore();
+        if(frozen){
+          ctx.strokeStyle='rgba(216,248,255,0.65)';ctx.lineWidth=Math.max(1.2,displayScale*.45);
+          ctx.beginPath();ctx.moveTo(-r*.55,0);ctx.lineTo(r*.55,0);ctx.moveTo(0,-r*.55);ctx.lineTo(0,r*.55);ctx.stroke();
+          ctx.fillStyle='#e5fbff';ctx.fillRect(-2,-2,4,4);
+        } else {
+          ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(-2,-2,4,4);
+        }
+        ctx.restore();
       }
     }
     if((!wonState || winReveal) && (engine.respawn<=0||Math.floor(engine.respawn*10)%2===0)){
@@ -867,7 +1065,11 @@
       if (winReveal) ctx.globalAlpha = Math.max(0, 1 - winReveal.elapsed / 0.6);
       ctx.translate(x,y);ctx.fillStyle=engine.armed?'#ffe5a3':'#e7fff9';ctx.shadowColor=engine.armed?'#ffc76b':'#72fbd6';ctx.shadowBlur=reduced.matches?0:12;
       ctx.fillRect(-r,-r,r*2,r*2);ctx.shadowBlur=0;ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,displayScale*.6);
-      ctx.strokeRect(-r-3,-r-3,(r+3)*2,(r+3)*2);ctx.restore();
+      ctx.strokeRect(-r-3,-r-3,(r+3)*2,(r+3)*2);
+      if(engine.effects?.shield){
+        ctx.beginPath();ctx.arc(0,0,r+7,0,Math.PI*2);ctx.strokeStyle='rgba(114,251,214,0.85)';ctx.lineWidth=Math.max(1.5,displayScale*.6);ctx.stroke();
+      }
+      ctx.restore();
     }
     for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;ctx.globalAlpha=Math.min(1,p.life*2);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3);}
     particles=particles.filter(p=>p.life>0);ctx.globalAlpha=1;
@@ -895,7 +1097,7 @@
       floatingTexts = floatingTexts.filter(ft => ft.life > 0);
     }
 
-    if(flash>0){ctx.fillStyle=`rgba(255,70,110,${flash*.35})`;ctx.fillRect(0,0,CW,CH);flash=Math.max(0,flash-dt);}
+    if(flash>0){ctx.fillStyle=`rgba(${flashColor},${flash*.35})`;ctx.fillRect(0,0,CW,CH);flash=Math.max(0,flash-dt);}
     if(toastTime>0){toastTime-=dt;if(toastTime<=0)$('capture-toast').hidden=true;}
   }
   function resize() {
