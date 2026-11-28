@@ -1,0 +1,4 @@
+Generating the neon harbour storm image with the `image-generator` subagent. Waiting for the result.
+- [neon_harbour_storm_1795855438693.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/e0fd9f06-4562-4b18-a88a-aa5fbfe0b999/neon_harbour_storm_1795855438693.jpg): A rich neon/synthwave digital painting of a dramatic storm over a harbour city with heavy clouds, bright blue lightning bolts, flashing red and blue warning beacons, cranes, bridges, a lighthouse, boats, and glowing water reflections edge to edge.
+[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
+06/neon_harbour_storm_1795855438693.jpg]

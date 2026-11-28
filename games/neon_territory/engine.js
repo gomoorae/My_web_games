@@ -9,6 +9,10 @@
   const DRAW_SPEED = 19, SAFE_SPEED = DRAW_SPEED * 1.6, TICK = 1 / 120;
   const VECTORS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const KINDS = ['drifter', 'ricochet', 'hunter', 'charger'];
+  const ITEM_KINDS = Object.freeze(['freeze', 'shield', 'boost']);
+  const ITEM_FIRST_SPAWN = 8, ITEM_SPAWN_MIN = 10, ITEM_SPAWN_MAX = 14, ITEM_LIFE = 12;
+  const ITEM_ENEMY_DIST = 6, ITEM_PLAYER_DIST = 8, ITEM_SCORE = 150;
+  const FREEZE_DURATION = 3, BOOST_DURATION = 6, BOOST_MULTIPLIER = 1.5;
   const STAGES = [
     { name: 'FIRST LIGHT', title: '첫 번째 경계', goal: 75, speed: 9.5, layout: 'open', types: ['drifter', 'drifter', 'drifter'], turnBase: 1.8, turnRange: 1.2, hint: '선 긋기를 켜고 출발해. 안전 영역에 돌아오면 적 없는 땅을 확보해.' },
     { name: 'REFLECTION', title: '반사의 법칙', goal: 75, speed: 12, layout: 'open', types: ['ricochet', 'drifter', 'ricochet'], turnBase: 1.6, turnRange: 1, hint: '보라색 사각형은 직선으로 반사해. 움직임을 읽고 긴 선에 도전해봐.' },
@@ -39,11 +43,12 @@
   const cellIndex = (x, y) => y * W + x;
   const finite = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
   const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-  const validPoint = p => p && integer(p.x, 0, W - 1) && integer(p.y, 0, H - 1);
+  const plainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const validPoint = p => plainObject(p) && integer(p.x, 0, W - 1) && integer(p.y, 0, H - 1);
   const adjacent = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W)) === 1;
 
   class Engine {
-    constructor({ stageIndex = 0, rng = Math.random } = {}) {
+    constructor({ stageIndex = 0, rng = Math.random, items = true } = {}) {
       this.stageIndex = integer(stageIndex, 0, STAGES.length - 1) ? stageIndex : 0;
       this.rng = typeof rng === 'function' ? rng : Math.random;
       this.grid = new Uint8Array(W * H);
@@ -74,6 +79,8 @@
       this.trail = []; this.state = 'ready'; this.armed = false; this.lives = 3;
       this.elapsed = 0; this.percent = 0; this.score = 0; this.largestCapture = 0; this.captures = 0;
       this.respawn = 0; this.revision = 1; this.trapped = false; this.result = null;
+      this.item = null; this.effects = { freeze: 0, boost: 0, shield: false };
+      this._nextItemSpawn = ITEM_FIRST_SPAWN; this._itemsEnabled = items !== false;
       this._events = []; this._moveClock = 0; this._lastDirection = null;
       this._lastBlock = ''; this._blockTime = -1;
       this._visited = new Uint8Array(W * H); this._queue = new Int32Array(W * H);
@@ -96,8 +103,77 @@
 
     abortTrail() {
       if (this.state !== 'playing' || !this.trail.length || this.respawn > 0) return false;
-      this._loseLife('긴급 귀환! 기회 하나를 쓰고 출발점으로 돌아왔어.');
+      this._loseLife('긴급 귀환! 기회 하나를 쓰고 출발점으로 돌아왔어.', false);
       return true;
+    }
+
+    _randIndex(length) {
+      return Math.min(length - 1, Math.max(0, Math.floor(this.rng() * length)));
+    }
+
+    _nextSpawnDelay() {
+      return ITEM_SPAWN_MIN + Math.min(1, Math.max(0, this.rng())) * (ITEM_SPAWN_MAX - ITEM_SPAWN_MIN);
+    }
+
+    _clearItemsAndEffects() {
+      this.item = null;
+      this.effects.freeze = 0; this.effects.boost = 0; this.effects.shield = false;
+      this._nextItemSpawn = 0;
+    }
+
+    _expireItem() {
+      if (!this.item) return;
+      this.item = null;
+      this._nextItemSpawn = this._nextSpawnDelay();
+      this._events.push({ type: 'itemExpire' });
+    }
+
+    _pickupItem() {
+      if (!this.item) return;
+      const { kind, x, y } = this.item;
+      this.item = null;
+      this._nextItemSpawn = this._nextSpawnDelay();
+      this.score += ITEM_SCORE;
+      if (kind === 'freeze') this.effects.freeze = FREEZE_DURATION;
+      else if (kind === 'boost') this.effects.boost = BOOST_DURATION;
+      else if (kind === 'shield' && !this.effects.shield) this.effects.shield = true;
+      this._events.push({ type: 'itemPickup', kind, x, y });
+    }
+
+    _spawnItem() {
+      const candidates = [];
+      const enemyMinSq = ITEM_ENEMY_DIST * ITEM_ENEMY_DIST;
+      const playerMinSq = ITEM_PLAYER_DIST * ITEM_PLAYER_DIST;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        if (this.grid[cellIndex(x, y)] !== SEA) continue;
+        const pdx = x - this.player.x, pdy = y - this.player.y;
+        if (pdx * pdx + pdy * pdy < playerMinSq) continue;
+        const cx = x + .5, cy = y + .5;
+        let far = true;
+        for (let i = 0; i < this.enemies.length; i++) {
+          const edx = cx - this.enemies[i].x, edy = cy - this.enemies[i].y;
+          if (edx * edx + edy * edy < enemyMinSq) { far = false; break; }
+        }
+        if (far) candidates.push(cellIndex(x, y));
+      }
+      if (!candidates.length) { this._nextItemSpawn = 1; return; }
+      const cell = candidates[this._randIndex(candidates.length)];
+      const kind = ITEM_KINDS[this._randIndex(ITEM_KINDS.length)];
+      this.item = { kind, x: cell % W, y: Math.floor(cell / W), life: ITEM_LIFE };
+      this._nextItemSpawn = 0;
+      this._events.push({ type: 'itemSpawn', item: { ...this.item } });
+    }
+
+    _updateItem(delta) {
+      if (this.item) {
+        if (this.grid[cellIndex(this.item.x, this.item.y)] !== SEA) { this._expireItem(); return; }
+        this.item.life -= delta;
+        if (this.item.life <= 1e-9) this._expireItem();
+        return;
+      }
+      if (!this._itemsEnabled) return;
+      this._nextItemSpawn -= delta;
+      if (this._nextItemSpawn <= 1e-9) { this._nextItemSpawn = 0; this._spawnItem(); }
     }
 
     _blocked(reason) {
@@ -122,24 +198,31 @@
         this.grid[cell] = TRAIL; this.trail.push(cell); this.revision++;
         if (this.trail.length === 1) this._events.push({ type: 'trailStart' });
         if (this.enemies.some(e => this._touchesTrail(e.x, e.y))) {
-          this._loseLife('적이 그리던 선에 닿았어.'); return true;
+          this._loseLife('적이 그리던 선에 닿았어.', true); return true;
         }
+        if (this.item && this.item.x === nx && this.item.y === ny) this._pickupItem();
         this.trapped = Object.values(VECTORS).every(([xx, yy]) => this.at(nx + xx, ny + yy) === TRAIL);
         if (this.trapped) this._events.push({ type: 'trapped', reason: '자신의 선에 갇혔어. 긴급 귀환으로 돌아갈 수 있어. (기회 −1)' });
       } else if (this.trail.length) {
-        if (this.enemies.some(e => this._touchesTrail(e.x, e.y))) this._loseLife('적이 연결 직전의 선에 닿았어.');
+        if (this.enemies.some(e => this._touchesTrail(e.x, e.y))) this._loseLife('적이 연결 직전의 선에 닿았어.', true);
         else this._capture();
       } else this.anchor = { ...this.player };
       return true;
     }
 
-    _loseLife(reason) {
+    _loseLife(reason, allowShield = false) {
       if (this.state !== 'playing' || this.respawn > 0) return;
       const position = { ...this.player };
       for (const cell of this.trail) this.grid[cell] = SEA;
       this.trail = []; this.player = { ...this.anchor }; this.armed = false; this.trapped = false;
-      this.lives--; this.respawn = 1; this._resetMotion(); this.revision++;
-      if (!this.lives) this.state = 'lost';
+      this.respawn = 1; this._resetMotion(); this.revision++;
+      if (allowShield && this.effects.shield) {
+        this.effects.shield = false;
+        this._events.push({ type: 'shieldUsed', reason });
+        return;
+      }
+      this.lives--;
+      if (!this.lives) { this.state = 'lost'; this._clearItemsAndEffects(); }
       this._events.push({ type: 'lifeLost', reason, position, lives: this.lives });
     }
 
@@ -173,12 +256,21 @@
       this.score += points; this.captures++; this.largestCapture = Math.max(this.largestCapture, gain);
       this.armed = false; this.trapped = false; this.anchor = { ...this.player }; this.revision++;
       this._events.push({ type: 'capture', gain, areaCells, lineOnly: areaCells === 0, cells, points, position: { ...this.player } });
+      this.effects.shield = false;
+      if (this.item) {
+        const itemCell = cellIndex(this.item.x, this.item.y);
+        if (this.grid[itemCell] !== SEA) {
+          if (cells.includes(itemCell)) this._pickupItem();
+          else this._expireItem();
+        }
+      }
       if (this.percent >= this.stage.goal) {
         const clearBonus = this.lives * 1000 + Math.max(0, Math.round(180 - this.elapsed)) * 10;
         this.score += clearBonus;
         this.result = { score: this.score, time: this.elapsed, lives: this.lives, largestCapture: this.largestCapture,
           medal: this.lives === 3 ? 'gold' : this.lives === 2 ? 'silver' : 'bronze', clearBonus, captures: this.captures };
         this.state = this.stageIndex === STAGES.length - 1 ? 'complete' : 'won';
+        this._clearItemsAndEffects();
         this._resetMotion();
         this._events.push({ type: 'win', result: { ...this.result } });
       }
@@ -220,7 +312,7 @@
         const dx = e.vx * factor * dt / subdivisions, dy = e.vy * factor * dt / subdivisions;
         if (this.at(Math.floor(e.x + dx), Math.floor(e.y)) === SAFE) e.vx = -e.vx; else e.x += dx;
         if (this.at(Math.floor(e.x), Math.floor(e.y + dy)) === SAFE) e.vy = -e.vy; else e.y += dy;
-        if (this.trail.length && this._touchesTrail(e.x, e.y)) this._loseLife('적이 그리던 선에 닿았어.');
+        if (this.trail.length && this._touchesTrail(e.x, e.y)) this._loseLife('적이 그리던 선에 닿았어.', true);
       }
     }
 
@@ -231,16 +323,34 @@
       while (remaining > 1e-9 && this.state === 'playing') {
         const delta = Math.min(remaining, TICK); remaining -= delta;
         this.elapsed += delta; this.respawn = Math.max(0, this.respawn - delta);
-        for (const enemy of this.enemies) this._moveEnemy(enemy, delta);
+        const boosted = this.effects.boost > 0;
+        if (this.effects.boost > 0) {
+          this.effects.boost = this.effects.boost - delta <= 1e-9 ? 0 : this.effects.boost - delta;
+        }
+        let enemyDelta = delta;
+        if (this.effects.freeze > 0) {
+          if (this.effects.freeze + 1e-9 >= delta) {
+            this.effects.freeze = this.effects.freeze - delta <= 1e-9 ? 0 : this.effects.freeze - delta;
+            enemyDelta = 0;
+          } else {
+            enemyDelta = delta - this.effects.freeze;
+            this.effects.freeze = 0;
+          }
+        }
+        if (enemyDelta > 0) for (const enemy of this.enemies) this._moveEnemy(enemy, enemyDelta);
         if (this.state !== 'playing') break;
+        const itemBeforeMove = this.item;
         if (direction && this.respawn === 0) {
           const [dx, dy] = VECTORS[direction];
-          const speed = !this.trail.length && this.at(this.player.x + dx, this.player.y + dy) === SAFE ? SAFE_SPEED : DRAW_SPEED;
+          const drawSpeed = boosted ? DRAW_SPEED * BOOST_MULTIPLIER : DRAW_SPEED;
+          const speed = !this.trail.length && this.at(this.player.x + dx, this.player.y + dy) === SAFE ? SAFE_SPEED : drawSpeed;
           if (!this._lastDirection) this._moveClock = 1 / speed;
           this._lastDirection = direction; this._moveClock += delta;
           // At most one cell per 120 Hz update, including when switching to the faster safe pace.
           if (this._moveClock + 1e-9 >= 1 / speed) { this._moveClock = Math.max(0, this._moveClock - 1 / speed); this.move(direction); }
         } else this._resetMotion();
+        if (this.state !== 'playing') break;
+        if (this.item === itemBeforeMove) this._updateItem(delta);
       }
     }
 
@@ -248,7 +358,10 @@
       return { version: 1, stageIndex: this.stageIndex, state: this.state, grid: Array.from(this.grid), trail: this.trail.slice(),
         player: { ...this.player }, anchor: { ...this.anchor }, enemies: this.enemies.map(e => ({ ...e })),
         armed: this.armed, lives: this.lives, elapsed: this.elapsed, score: this.score, largestCapture: this.largestCapture,
-        captures: this.captures, respawn: this.respawn, result: this.result ? { ...this.result } : null };
+        captures: this.captures, respawn: this.respawn, result: this.result ? { ...this.result } : null,
+        item: this.item ? { ...this.item } : null,
+        effects: { freeze: this.effects.freeze, boost: this.effects.boost, shield: this.effects.shield },
+        nextItemSpawn: this._nextItemSpawn };
     }
 
     static fromJSON(data) {
@@ -298,17 +411,38 @@
             || r.medal !== medal || r.captures !== data.captures || !integer(r.clearBonus, 0, 4800)) return null;
           result = { score: r.score, time: r.time, lives: r.lives, largestCapture: r.largestCapture, medal, clearBonus: r.clearBonus, captures: r.captures };
         }
+        const terminal = terminalWin || data.state === 'lost';
+        let item = null;
+        if (data.item !== undefined && data.item !== null) {
+          if (!plainObject(data.item) || !ITEM_KINDS.includes(data.item.kind) || !validPoint(data.item)
+            || grid[cellIndex(data.item.x, data.item.y)] !== SEA
+            || !finite(data.item.life, 0, ITEM_LIFE) || data.item.life <= 0) return null;
+          item = { kind: data.item.kind, x: data.item.x, y: data.item.y, life: data.item.life };
+        }
+        let effects = { freeze: 0, boost: 0, shield: false };
+        if (data.effects !== undefined) {
+          if (!plainObject(data.effects) || !finite(data.effects.freeze, 0, FREEZE_DURATION)
+            || !finite(data.effects.boost, 0, BOOST_DURATION) || typeof data.effects.shield !== 'boolean') return null;
+          effects = { freeze: data.effects.freeze, boost: data.effects.boost, shield: data.effects.shield };
+        }
+        let nextItemSpawn = terminal ? 0 : ITEM_FIRST_SPAWN;
+        if (data.nextItemSpawn !== undefined) {
+          if (!finite(data.nextItemSpawn, 0, ITEM_SPAWN_MAX)) return null;
+          nextItemSpawn = data.nextItemSpawn;
+        }
+        if (terminal && (item || effects.freeze > 0 || effects.boost > 0 || effects.shield)) return null;
         game.grid = grid; game.trail = data.trail.slice(); game.player = { ...data.player }; game.anchor = { ...data.anchor };
         game.enemies = data.enemies.map(e => ({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, kind: e.kind, warning: e.warning,
           intentAngle: e.intentAngle, dashTime: e.dashTime, turn: e.turn, baseSpeed: e.baseSpeed }));
         game.state = ['ready', 'won', 'complete', 'lost'].includes(data.state) ? data.state : 'paused';
         game.armed = data.armed; game.lives = data.lives; game.elapsed = data.elapsed; game.percent = percent;
         game.score = data.score; game.largestCapture = data.largestCapture; game.captures = data.captures;
-        game.respawn = data.respawn; game.result = result; game.revision++;
+        game.respawn = data.respawn; game.result = result; game.item = item; game.effects = effects;
+        game._nextItemSpawn = nextItemSpawn; game.revision++;
         game.trapped = !!game.trail.length && Object.values(VECTORS).every(([dx, dy]) => game.at(game.player.x + dx, game.player.y + dy) === TRAIL);
         return game;
       } catch (_) { return null; }
     }
   }
-  return { Engine, STAGES, W, H, SEA, SAFE, TRAIL };
+  return { Engine, STAGES, W, H, SEA, SAFE, TRAIL, ITEM_KINDS };
 });

@@ -100,3 +100,25 @@ test('stage unlocks are monotonic and capped at ten; invalid wins do nothing', (
   recordWin(progress, 1, record({ time: NaN }));
   assert.equal(JSON.stringify(progress), before);
 });
+
+test('music setting defaults to true, persists independently, and migrates legacy saves', () => {
+  assert.equal(defaultProgress().settings.music, true);
+  const storage = memory();
+  const store = createStore(storage);
+  const progress = defaultProgress();
+  progress.settings.music = false;
+  assert.equal(store.save(progress), true);
+  const loaded = store.load();
+  assert.equal(loaded.settings.sound, true);
+  assert.equal(loaded.settings.music, false);
+
+  // Legacy v0.5.0 save without settings.music defaults music to true while keeping sound.
+  const legacy = JSON.stringify({ version: 1, unlocked: 3, records: {}, snapshot: null, settings: { sound: false } });
+  const migrated = createStore(memory(legacy)).load();
+  assert.equal(migrated.settings.sound, false);
+  assert.equal(migrated.settings.music, true);
+
+  // Non-boolean music values safely fall back to true.
+  const invalid = JSON.stringify({ version: 1, unlocked: 1, records: {}, snapshot: null, settings: { sound: true, music: 'off' } });
+  assert.equal(createStore(memory(invalid)).load().settings.music, true);
+});

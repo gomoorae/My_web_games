@@ -1,0 +1,2 @@
+[gemini model: gemini-4-neon-medium]
+[gemini session: 5b39b138-c2a4-4cb9-a428-fb191b0bc91c]

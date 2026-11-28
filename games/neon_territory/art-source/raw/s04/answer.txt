@@ -1,0 +1,4 @@
+`image-generator` 하위 에이전트로 이미지를 생성하고 있습니다. 완료되면 결과를 확인하겠습니다.
+- [neon_watchtower_valley_1795855414114.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/4258e804-9cd9-4df5-ad17-464233d680fc/neon_watchtower_valley_1795855414114.jpg) — 황혼의 안개 낀 네온 계곡을 내려다보는 거대한 호박색 눈 모양 창이 빛나는 고대 석조 감시탑을 신스웨이브 팔레트로 촘촘하게 그린 디지털 페인팅입니다.
+[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
+04/neon_watchtower_valley_1795855414114.jpg]

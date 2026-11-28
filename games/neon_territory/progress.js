@@ -12,7 +12,7 @@
   const bounded = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
   function defaultProgress() {
-    return { version: 1, unlocked: 1, records: {}, snapshot: null, settings: { sound: true } };
+    return { version: 1, unlocked: 1, records: {}, snapshot: null, settings: { sound: true, music: true } };
   }
 
   function validRecord(value) {
@@ -44,8 +44,9 @@
     }
     // Engine.fromJSON performs the detailed grid, trail, enemy and state validation.
     if (object(value.snapshot)) progress.snapshot = value.snapshot;
-    if (object(value.settings) && typeof value.settings.sound === 'boolean') {
-      progress.settings.sound = value.settings.sound;
+    if (object(value.settings)) {
+      if (typeof value.settings.sound === 'boolean') progress.settings.sound = value.settings.sound;
+      if (typeof value.settings.music === 'boolean') progress.settings.music = value.settings.music;
     }
     return progress;
   }

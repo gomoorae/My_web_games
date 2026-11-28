@@ -1,0 +1,4 @@
+이미지 생성을 요청했습니다. 완료될 때까지 기다립니다.
+- [aurora_frontier_vista_1795855527769.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/aabf054f-8488-4fe5-8228-1731aaa42ce2/aurora_frontier_vista_1795855527769.jpg): 오로라가 빛나는 밤하늘 아래 부유 섬들과 먼 네온 도시들이 펼쳐진 장대한 변경을 산 능선 위에서 바라보는 고독한 여행자를 네온·신스웨이브 색감으로 화면 가득 섬세하게 그린 디지털 페인팅.
+[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
+10/aurora_frontier_vista_1795855527769.jpg]

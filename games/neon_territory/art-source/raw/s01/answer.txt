@@ -1,0 +1,3 @@
+Generating the landscape 16:10 neon city dawn illustration via `image-generator`. Waiting for the result.
+- [dawn_neon_city_skyline_1795855357608.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/5b39b138-c2a4-4cb9-a428-fb191b0bc91c/dawn_neon_city_skyline_1795855357608.jpg) — 언덕 위에서 내려다본 미래형 네온 도시 스카이라인과 만 위로 황금빛·분홍빛 여명이 비치고 청록·민트·마젠타 네온 불빛이 어우러진 풀블리드 디지털 페인팅.
+[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s01/dawn_neon_city_skyline_1795855357608.jpg]

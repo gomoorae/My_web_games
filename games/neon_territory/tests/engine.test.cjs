@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Engine, STAGES, W, H, SEA, SAFE, TRAIL } = require('../engine.js');
+const { Engine, STAGES, W, H, SEA, SAFE, TRAIL, ITEM_KINDS } = require('../engine.js');
 
 const cell = (x, y) => y * W + x;
 const close = (actual, expected, epsilon = 1e-8) => assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} ≠ ${expected}`);
@@ -320,4 +320,466 @@ test('the final stage completes the campaign, including after save and reload', 
   assert.equal(restored.state, 'complete');
   assert.equal(restored.stageIndex, STAGES.length - 1);
   assert.deepEqual(restored.result, game.result);
+});
+
+function seededRng(seed = 12345) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+test('ITEM_KINDS is exported and items:false disables spawning', () => {
+  assert.deepEqual(ITEM_KINDS, ['freeze', 'shield', 'boost']);
+  assert.equal(Object.isFrozen(ITEM_KINDS), true);
+  const game = new Engine({ rng: () => 0.5, items: false });
+  assert.equal(game.item, null);
+  assert.deepEqual(game.effects, { freeze: 0, boost: 0, shield: false });
+  game.start();
+  advance(game, 25);
+  assert.equal(game.item, null);
+  assert.equal(game.drainEvents().some(event => event.type === 'itemSpawn'), false);
+});
+
+test('first item spawns at 8s on a valid SEA cell away from player and enemies, deterministically via rng', () => {
+  const first = new Engine({ rng: seededRng(42) });
+  const second = new Engine({ rng: seededRng(42) });
+  first.start(); second.start();
+  first.drainEvents(); second.drainEvents();
+  advance(first, 7.9);
+  assert.equal(first.item, null);
+  assert.equal(first.drainEvents().some(event => event.type === 'itemSpawn'), false);
+  advance(first, 0.1);
+  advance(second, 8);
+  assert.ok(first.item);
+  assert.deepEqual(first.item, second.item);
+  assert.ok(ITEM_KINDS.includes(first.item.kind));
+  close(first.item.life, 12);
+  assert.equal(first.grid[cell(first.item.x, first.item.y)], SEA);
+  assert.ok(Math.hypot(first.item.x - first.player.x, first.item.y - first.player.y) >= 8);
+  for (const enemy of first.enemies) {
+    assert.ok(Math.hypot(first.item.x + 0.5 - enemy.x, first.item.y + 0.5 - enemy.y) >= 6);
+  }
+  const spawns = first.drainEvents().filter(event => event.type === 'itemSpawn');
+  assert.equal(spawns.length, 1);
+  assert.deepEqual(spawns[0].item, first.item);
+  // Pausing freezes item lifetime.
+  const lifeBeforePause = first.item.life;
+  first.pause();
+  advance(first, 5);
+  assert.equal(first.item.life, lifeBeforePause);
+});
+
+test('item expires after 12s and respawns 10 to 14s later based on rng', () => {
+  const mid = begun();
+  advance(mid, 8);
+  assert.ok(mid.item);
+  mid.drainEvents();
+  advance(mid, 11.9);
+  assert.ok(mid.item);
+  assert.ok(mid.item.life > 0);
+  advance(mid, 0.1);
+  assert.equal(mid.item, null);
+  assert.equal(mid.drainEvents().filter(event => event.type === 'itemExpire').length, 1);
+  // With rng = () => 0.5, respawn delay is 10 + 0.5 * 4 = 12s.
+  advance(mid, 11.9);
+  assert.equal(mid.item, null);
+  advance(mid, 0.1);
+  assert.ok(mid.item);
+  assert.equal(mid.drainEvents().filter(event => event.type === 'itemSpawn').length, 1);
+
+  const minDelay = new Engine({ rng: () => 0 });
+  minDelay.start();
+  advance(minDelay, 8 + 12);
+  assert.equal(minDelay.item, null);
+  advance(minDelay, 9.9);
+  assert.equal(minDelay.item, null);
+  advance(minDelay, 0.1);
+  assert.ok(minDelay.item);
+  assert.equal(minDelay.item.kind, 'freeze');
+
+  const maxDelay = new Engine({ rng: () => 0.999 });
+  maxDelay.start();
+  advance(maxDelay, 8 + 12);
+  assert.equal(maxDelay.item, null);
+  advance(maxDelay, 13.9);
+  assert.equal(maxDelay.item, null);
+  advance(maxDelay, 0.2);
+  assert.ok(maxDelay.item);
+  assert.equal(maxDelay.item.kind, 'boost');
+});
+
+test('enclosing an item in a captured region picks it up for +150 score and applies its effect', () => {
+  const game = begun();
+  game.item = { kind: 'freeze', x: 38, y: 54, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 10], ['left', 20], ['down', 10]);
+  const events = game.drainEvents();
+  const capture = events.find(event => event.type === 'capture');
+  const pickups = events.filter(event => event.type === 'itemPickup');
+  assert.ok(capture);
+  assert.equal(pickups.length, 1);
+  assert.deepEqual(pickups[0], { type: 'itemPickup', kind: 'freeze', x: 38, y: 54 });
+  assert.equal(game.item, null);
+  assert.equal(game.score, capture.points + 150);
+  assert.equal(game.effects.freeze, 3);
+});
+
+test('drawing a trail directly through an item cell picks it up immediately', () => {
+  const game = begun();
+  game.item = { kind: 'boost', x: 48, y: 55, life: 9 };
+  game.toggleDraw();
+  walk(game, ['up', 3]);
+  assert.ok(game.item);
+  game.move('up');
+  assert.equal(game.item, null);
+  assert.equal(game.score, 150);
+  assert.equal(game.effects.boost, 6);
+  const pickups = game.drainEvents().filter(event => event.type === 'itemPickup');
+  assert.deepEqual(pickups, [{ type: 'itemPickup', kind: 'boost', x: 48, y: 55 }]);
+});
+
+test('capturing elsewhere leaves SEA items intact, expires non-SEA items outside the capture, and clears on win', () => {
+  const game = begun();
+  game.item = { kind: 'boost', x: 75, y: 25, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 10], ['left', 20], ['down', 10]);
+  const firstCapture = captureEvent(game);
+  assert.ok(game.item, 'item still on SEA survives unrelated capture');
+  assert.equal(game.score, firstCapture.points);
+
+  // If an item cell is no longer SEA and not part of this capture, it disappears without pickup.
+  game.item = { kind: 'boost', x: 38, y: 54, life: 10 };
+  assert.equal(game.grid[cell(38, 54)], SAFE);
+  const scoreBefore = game.score;
+  walk(game, ['right', 25]);
+  game.toggleDraw();
+  walk(game, ['up', 6], ['right', 6], ['down', 6]);
+  const events = game.drainEvents();
+  const secondCapture = events.find(event => event.type === 'capture');
+  assert.ok(secondCapture);
+  assert.equal(game.item, null);
+  assert.equal(events.some(event => event.type === 'itemExpire'), true);
+  assert.equal(events.some(event => event.type === 'itemPickup'), false);
+  assert.equal(game.score, scoreBefore + secondCapture.points);
+  assert.equal(game.effects.boost, 0);
+
+  // Winning clears remaining items and active effects.
+  const winGame = begun();
+  winGame.enemies.forEach((enemy, i) => { enemy.x = 3.5 + i * 2; enemy.y = 2.5; });
+  winGame.item = { kind: 'freeze', x: 10, y: 2, life: 10 };
+  winGame.effects.boost = 4;
+  winGame.effects.freeze = 2;
+  walk(winGame, ['left', 48], ['up', 55]);
+  winGame.toggleDraw();
+  walk(winGame, ['right', W - 1]);
+  assert.equal(winGame.state, 'won');
+  assert.equal(winGame.item, null);
+  assert.deepEqual(winGame.effects, { freeze: 0, boost: 0, shield: false });
+});
+
+test('freeze stops enemy movement and turn, warning, and dash timers for 3 seconds', () => {
+  const game = begun(5);
+  game.enemies[0].warning = 0.4;
+  game.enemies[1].turn = 0.25;
+  game.enemies[2].dashTime = 0.35;
+  game.item = { kind: 'freeze', x: 48, y: 57, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 2]);
+  assert.equal(game.effects.freeze, 3);
+  const snapshot = game.enemies.map(e => ({
+    x: e.x, y: e.y, vx: e.vx, vy: e.vy, turn: e.turn, warning: e.warning, dashTime: e.dashTime, intentAngle: e.intentAngle
+  }));
+  advance(game, 3);
+  assert.equal(game.effects.freeze, 0);
+  assert.deepEqual(game.enemies.map(e => ({
+    x: e.x, y: e.y, vx: e.vx, vy: e.vy, turn: e.turn, warning: e.warning, dashTime: e.dashTime, intentAngle: e.intentAngle
+  })), snapshot);
+  advance(game, 0.2);
+  assert.notDeepEqual(game.enemies.map(e => [e.x, e.y]), snapshot.map(e => [e.x, e.y]));
+  assert.ok(game.enemies[0].warning < 0.4);
+  assert.ok(game.enemies[2].dashTime < 0.35);
+});
+
+test('shield blocks one enemy-trail collision without losing a life, does not stack, and clears on capture', () => {
+  const game = begun();
+  game.item = { kind: 'shield', x: 38, y: 54, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 10], ['left', 20], ['down', 10]);
+  game.drainEvents();
+  assert.equal(game.effects.shield, true);
+
+  // Picking up a second shield while already shielded only awards +150 score (no stacking).
+  const scoreBeforeDup = game.score;
+  game.item = { kind: 'shield', x: 48, y: 46, life: 10 };
+  walk(game, ['right', 20], ['up', 10]);
+  const anchor = { ...game.player };
+  assert.deepEqual(anchor, { x: 48, y: 49 });
+  game.toggleDraw();
+  walk(game, ['up', 3]);
+  assert.equal(game.score, scoreBeforeDup + 150);
+  assert.equal(game.effects.shield, true);
+  game.drainEvents();
+
+  // First enemy collision consumes the shield, clears the trail, returns to anchor, keeps lives and sets respawn.
+  const unfinished = [...game.trail];
+  game.enemies[0].x = 48.5;
+  game.enemies[0].y = 48.5;
+  advance(game, 1 / 120);
+  assert.equal(game.lives, 3);
+  assert.equal(game.effects.shield, false);
+  assert.equal(game.trail.length, 0);
+  assert.equal(game.armed, false);
+  assert.deepEqual(game.player, anchor);
+  assert.ok(game.respawn > 0.9 && game.respawn <= 1);
+  for (const id of unfinished) assert.equal(game.grid[id], SEA);
+  const events = game.drainEvents();
+  const used = events.filter(event => event.type === 'shieldUsed');
+  assert.equal(used.length, 1);
+  assert.equal(typeof used[0].reason, 'string');
+  assert.equal(events.some(event => event.type === 'lifeLost'), false);
+
+  // Wait for respawn, then a second collision loses a life (proving shields do not stack).
+  advance(game, 1.1);
+  game.enemies[0].x = 48.5;
+  game.enemies[0].y = 47.5;
+  game.toggleDraw();
+  walk(game, ['up', 2]);
+  assert.equal(game.lives, 2);
+  assert.equal(game.drainEvents().some(event => event.type === 'lifeLost'), true);
+
+  // Shield also blocks enemy contact immediately before returning to safety without claiming land.
+  advance(game, 1.1);
+  game.enemies.forEach((enemy, i) => { enemy.x = 10.5 + i * 3; enemy.y = 10.5; });
+  game.effects.shield = true;
+  const percentBefore = game.percent;
+  game.toggleDraw();
+  walk(game, ['up', 4], ['left', 5], ['down', 3]);
+  game.enemies[0].x = 43.5;
+  game.enemies[0].y = 48.5;
+  game.move('down');
+  assert.equal(game.lives, 2);
+  assert.equal(game.effects.shield, false);
+  assert.equal(game.trail.length, 0);
+  assert.equal(game.percent, percentBefore);
+  const edgeEvents = game.drainEvents();
+  assert.equal(edgeEvents.some(event => event.type === 'shieldUsed'), true);
+  assert.equal(edgeEvents.some(event => event.type === 'capture'), false);
+
+  // A shield lasts until capture (if not consumed by a hit).
+  advance(game, 1.1);
+  game.enemies.forEach((enemy, i) => { enemy.x = 10.5 + i * 3; enemy.y = 10.5; });
+  game.item = { kind: 'shield', x: 48, y: 47, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 4]);
+  assert.equal(game.effects.shield, true);
+  walk(game, ['left', 5], ['down', 4]);
+  assert.equal(game.trail.length, 0);
+  assert.equal(game.effects.shield, false);
+});
+
+test('abortTrail still consumes a life even when shield is active, and losing clears effects', () => {
+  const game = begun();
+  game.item = { kind: 'shield', x: 48, y: 56, life: 10 };
+  game.toggleDraw();
+  walk(game, ['up', 4]);
+  assert.equal(game.effects.shield, true);
+  game.drainEvents();
+  game.abortTrail();
+  assert.equal(game.lives, 2);
+  assert.equal(game.effects.shield, true, 'shield is not consumed by abortTrail');
+  const events = game.drainEvents();
+  assert.equal(events.some(event => event.type === 'lifeLost'), true);
+  assert.equal(events.some(event => event.type === 'shieldUsed'), false);
+
+  // Losing on the last life clears active items and effects.
+  advance(game, 1.1);
+  game.lives = 1;
+  game.item = { kind: 'boost', x: 20, y: 20, life: 10 };
+  game.effects.freeze = 2;
+  game.effects.boost = 4;
+  game.toggleDraw();
+  game.move('up');
+  game.abortTrail();
+  assert.equal(game.state, 'lost');
+  assert.equal(game.item, null);
+  assert.deepEqual(game.effects, { freeze: 0, boost: 0, shield: false });
+});
+
+test('boost increases drawing speed by 1.5x for 6 seconds without changing safe speed', () => {
+  const normal = new Engine({ rng: () => 0.5, items: false });
+  const boosted = new Engine({ rng: () => 0.5, items: false });
+  normal.start(); boosted.start();
+  for (const g of [normal, boosted]) {
+    g.enemies.forEach((enemy, i) => { enemy.x = 10.5 + i * 3; enemy.y = 10.5; });
+  }
+  boosted.item = { kind: 'boost', x: 48, y: 58, life: 10 };
+  boosted.toggleDraw();
+  boosted.move('up');
+  assert.equal(boosted.effects.boost, 6);
+  boosted.move('down');
+  assert.equal(boosted.trail.length, 0);
+
+  // Safe movement speed is unchanged while boosted.
+  const safeNormal = new Engine({ rng: () => 0.5, items: false });
+  safeNormal.start();
+  const safeBoosted = new Engine({ rng: () => 0.5, items: false });
+  safeBoosted.start();
+  safeBoosted.effects.boost = 6;
+  advance(safeNormal, 0.5, 'left');
+  advance(safeBoosted, 0.5, 'left');
+  assert.equal(safeBoosted.player.x, safeNormal.player.x);
+
+  // Drawing speed is 1.5x during boost.
+  normal.toggleDraw();
+  boosted.toggleDraw();
+  advance(normal, 1, 'up');
+  advance(boosted, 1, 'up');
+  const normalDist = 59 - normal.player.y;
+  const boostedDist = 59 - boosted.player.y;
+  assert.ok(boostedDist >= 27 && boostedDist <= 30, `boosted distance ${boostedDist}`);
+  assert.ok(boostedDist >= normalDist * 1.4 && boostedDist <= normalDist * 1.6, `${boostedDist} vs ${normalDist}`);
+
+  // After the remaining 5 seconds, boost expires and draw speed returns to normal.
+  advance(boosted, 5);
+  assert.equal(boosted.effects.boost, 0);
+  const yBefore = boosted.player.y;
+  advance(boosted, 1, 'up');
+  const afterDist = yBefore - boosted.player.y;
+  assert.ok(afterDist >= 18 && afterDist <= 20, `post-boost distance ${afterDist}`);
+});
+
+test('item, effects, and nextItemSpawn survive save and restore', () => {
+  const game = begun();
+  advance(game, 8);
+  assert.ok(game.item);
+  advance(game, 2.5);
+  game.effects.freeze = 1.75;
+  game.effects.boost = 4.25;
+  game.effects.shield = true;
+  const snapshot = JSON.parse(JSON.stringify(game.toJSON()));
+  assert.deepEqual(snapshot.item, game.item);
+  assert.deepEqual(snapshot.effects, game.effects);
+  assert.equal(snapshot.nextItemSpawn, 0);
+
+  const restored = Engine.fromJSON(snapshot);
+  assert.ok(restored);
+  assert.equal(restored.state, 'paused');
+  assert.deepEqual(restored.item, game.item);
+  assert.deepEqual(restored.effects, game.effects);
+  // While paused, item and effect timers do not tick.
+  advance(restored, 2);
+  assert.deepEqual(restored.item, game.item);
+  assert.deepEqual(restored.effects, game.effects);
+  restored.resume();
+  const enemiesBefore = restored.enemies.map(e => [e.x, e.y]);
+  advance(restored, 1.75);
+  assert.equal(restored.effects.freeze, 0);
+  assert.deepEqual(restored.enemies.map(e => [e.x, e.y]), enemiesBefore);
+  close(restored.effects.boost, 2.5, 1e-6);
+  close(restored.item.life, game.item.life - 1.75, 1e-6);
+
+  // Also verify nextItemSpawn survives save/restore when no item is on the board.
+  const waiting = begun();
+  advance(waiting, 5);
+  const waitingSnap = JSON.parse(JSON.stringify(waiting.toJSON()));
+  close(waitingSnap.nextItemSpawn, 3, 1e-6);
+  const restoredWaiting = Engine.fromJSON(waitingSnap);
+  assert.ok(restoredWaiting);
+  restoredWaiting.resume();
+  advance(restoredWaiting, 2.9);
+  assert.equal(restoredWaiting.item, null);
+  advance(restoredWaiting, 0.1);
+  assert.ok(restoredWaiting.item);
+});
+
+test('legacy version 1 snapshots without item fields load with safe defaults', () => {
+  const game = begun();
+  game.toggleDraw();
+  walk(game, ['up', 4]);
+  const legacy = JSON.parse(JSON.stringify(game.toJSON()));
+  delete legacy.item;
+  delete legacy.effects;
+  delete legacy.nextItemSpawn;
+  const restored = Engine.fromJSON(legacy);
+  assert.ok(restored);
+  assert.equal(restored.state, 'paused');
+  assert.equal(restored.item, null);
+  assert.deepEqual(restored.effects, { freeze: 0, boost: 0, shield: false });
+  assert.equal(restored.toJSON().nextItemSpawn, 8);
+  restored.resume();
+  advance(restored, 8);
+  assert.ok(restored.item);
+
+  // Terminal legacy snapshots also load cleanly.
+  const won = begun();
+  won.enemies.forEach((enemy, i) => { enemy.x = 3.5 + i * 2; enemy.y = 2.5; });
+  walk(won, ['left', 48], ['up', 55]);
+  won.toggleDraw();
+  walk(won, ['right', W - 1]);
+  const legacyWon = JSON.parse(JSON.stringify(won.toJSON()));
+  delete legacyWon.item;
+  delete legacyWon.effects;
+  delete legacyWon.nextItemSpawn;
+  const restoredWon = Engine.fromJSON(legacyWon);
+  assert.ok(restoredWon);
+  assert.equal(restoredWon.state, 'won');
+  assert.equal(restoredWon.item, null);
+  assert.deepEqual(restoredWon.effects, { freeze: 0, boost: 0, shield: false });
+});
+
+test('invalid item, effects, and nextItemSpawn snapshot fields are rejected', () => {
+  const game = begun();
+  game.toggleDraw();
+  walk(game, ['up', 5]);
+  const validItem = { kind: 'freeze', x: 20, y: 20, life: 8 };
+  const mutations = {
+    'item wrong type': d => { d.item = 'freeze'; },
+    'item array': d => { d.item = []; },
+    'item unknown kind': d => { d.item = { ...validItem, kind: 'laser' }; },
+    'item non-integer coord': d => { d.item = { ...validItem, x: 20.5 }; },
+    'item out of bounds': d => { d.item = { ...validItem, x: W }; },
+    'item on safe border': d => { d.item = { ...validItem, x: 0, y: 0 }; },
+    'item on trail cell': d => { d.item = { ...validItem, x: 48, y: 56 }; },
+    'item zero life': d => { d.item = { ...validItem, life: 0 }; },
+    'item negative life': d => { d.item = { ...validItem, life: -1 }; },
+    'item excessive life': d => { d.item = { ...validItem, life: 12.1 }; },
+    'item NaN life': d => { d.item = { ...validItem, life: NaN }; },
+    'effects null': d => { d.effects = null; },
+    'effects array': d => { d.effects = []; },
+    'effects negative freeze': d => { d.effects.freeze = -0.1; },
+    'effects excessive freeze': d => { d.effects.freeze = 3.1; },
+    'effects negative boost': d => { d.effects.boost = -0.1; },
+    'effects excessive boost': d => { d.effects.boost = 6.1; },
+    'effects non-boolean shield': d => { d.effects.shield = 1; },
+    'effects missing shield': d => { delete d.effects.shield; },
+    'nextItemSpawn negative': d => { d.nextItemSpawn = -0.1; },
+    'nextItemSpawn excessive': d => { d.nextItemSpawn = 14.1; },
+    'nextItemSpawn null': d => { d.nextItemSpawn = null; },
+    'nextItemSpawn string': d => { d.nextItemSpawn = '8'; }
+  };
+  for (const [reason, mutate] of Object.entries(mutations)) {
+    const snapshot = JSON.parse(JSON.stringify(game.toJSON()));
+    mutate(snapshot);
+    assert.equal(Engine.fromJSON(snapshot), null, reason);
+  }
+
+  // Terminal states with lingering item or active effects are also rejected.
+  const won = begun();
+  won.enemies.forEach((enemy, i) => { enemy.x = 3.5 + i * 2; enemy.y = 2.5; });
+  walk(won, ['left', 48], ['up', 55]);
+  won.toggleDraw();
+  walk(won, ['right', W - 1]);
+  const terminalMutations = {
+    'won with item': d => { d.item = { kind: 'freeze', x: 10, y: 2, life: 5 }; },
+    'won with freeze': d => { d.effects.freeze = 1; },
+    'won with boost': d => { d.effects.boost = 1; },
+    'won with shield': d => { d.effects.shield = true; }
+  };
+  for (const [reason, mutate] of Object.entries(terminalMutations)) {
+    const snapshot = JSON.parse(JSON.stringify(won.toJSON()));
+    mutate(snapshot);
+    assert.equal(Engine.fromJSON(snapshot), null, reason);
+  }
 });

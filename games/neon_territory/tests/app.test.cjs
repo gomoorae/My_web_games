@@ -117,7 +117,7 @@ function createDOM() {
   return doc;
 }
 
-function boot({ progress, raw, storageFailure = false, fullscreen = true } = {}) {
+function boot({ progress, raw, storageFailure = false, fullscreen = true, reducedMotion = false, imageMode = 'none', audioMode = 'none' } = {}) {
   const doc = createDOM(), frames = [], win = new Target();
   const data = new Map();
   if (progress) data.set(STORAGE_KEY, JSON.stringify(progress));
@@ -126,16 +126,59 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true } = {})
     getItem: key => { if (storageFailure) throw new Error('storage blocked'); return data.get(key) ?? null; },
     setItem: (key, value) => { if (storageFailure) throw new Error('quota'); data.set(key, value); }
   };
+  const imageRequests = [];
+  const audioLog = { contexts: 0, oscillators: 0, clock: 0 };
   Object.assign(win, { document: doc, localStorage: storage, innerWidth: 1280, innerHeight: 800,
-    matchMedia: () => ({ matches: false }), requestAnimationFrame: fn => { frames.push(fn); },
+    matchMedia: () => ({ matches: reducedMotion }), requestAnimationFrame: fn => { frames.push(fn); },
     console, TextEncoder, setTimeout, clearTimeout });
+  if (imageMode === 'load' || imageMode === 'error') {
+    win.Image = class FakeImage {
+      constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; }
+      set src(value) {
+        this._src = value;
+        imageRequests.push(value);
+        if (imageMode === 'load') {
+          this.complete = true; this.naturalWidth = 1200; this.naturalHeight = 750;
+          if (typeof this.onload === 'function') this.onload();
+        } else {
+          this.complete = true;
+          if (typeof this.onerror === 'function') this.onerror(new Error('load failed'));
+        }
+      }
+      get src() { return this._src || ''; }
+    };
+  }
+  if (audioMode === 'throw') {
+    win.AudioContext = class BrokenAudioContext {
+      constructor() { throw new Error('AudioContext blocked'); }
+    };
+  } else if (audioMode === 'mock') {
+    win.AudioContext = class FakeAudioContext {
+      constructor() { audioLog.contexts++; this.state = 'running'; this.destination = {}; }
+      get currentTime() { return audioLog.clock; }
+      resume() { this.state = 'running'; return Promise.resolve(); }
+      createGain() {
+        return {
+          gain: { value: 0.05, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} },
+          connect() {}
+        };
+      }
+      createBiquadFilter() {
+        return { type: 'lowpass', frequency: { setValueAtTime() {} }, connect() {} };
+      }
+      createOscillator() {
+        audioLog.oscillators++;
+        return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+      }
+    };
+  }
   win.window = win; doc.defaultView = win;
   if (!fullscreen) doc.documentElement.requestFullscreen = undefined;
   const context = vm.createContext(win);
   for (const name of ['engine.js', 'controls.js', 'progress.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, name), 'utf8'), context, { filename: name });
   let now = 1;
   const app = {
-    doc, win, data, context, $: id => doc.getElementById(id),
+    doc, win, data, context, imageRequests, audioLog, $: id => doc.getElementById(id),
     saved: () => JSON.parse(data.get(STORAGE_KEY)),
     click: id => doc.getElementById(id).click(),
     key: (code, extra = {}) => doc.dispatch('keydown', { target: doc.activeElement, code,
@@ -143,7 +186,13 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true } = {})
     release: code => doc.dispatch('keyup', { code }),
     advance(milliseconds) {
       const count = Math.ceil(milliseconds / (1000 / 60));
-      for (let i = 0; i < count; i++) { now += 1000 / 60; const frame = frames.shift(); assert.ok(frame, 'animation frame remains scheduled'); frame(now); }
+      for (let i = 0; i < count; i++) {
+        now += 1000 / 60;
+        audioLog.clock += 1 / 60;
+        const frame = frames.shift();
+        assert.ok(frame, 'animation frame remains scheduled');
+        frame(now);
+      }
     }
   };
   return app;
@@ -347,4 +396,154 @@ test('corrupt or blocked storage does not prevent playing', () => {
   blocked.click('overlay-action'); blocked.key('Space'); blocked.advance(100);
   assert.equal(blocked.doc.body.dataset.gameState, 'playing');
   assert.equal(blocked.$('draw').getAttribute('aria-pressed'), 'true');
+});
+
+test('music button saves preference independently, runs BGM after input, pauses safely, and survives audio errors', () => {
+  const app = boot({ audioMode: 'mock' });
+  assert.equal(app.$('music').textContent, '음악 켜짐');
+  assert.equal(app.$('music').getAttribute('aria-pressed'), 'true');
+  assert.equal(app.saved().settings.music, true);
+  // Audio must not start before user input.
+  app.advance(200);
+  assert.equal(app.audioLog.contexts, 0);
+  assert.equal(app.audioLog.oscillators, 0);
+
+  // Starting the game unlocks audio and begins scheduling BGM voices.
+  app.click('overlay-action');
+  app.advance(250);
+  assert.equal(app.audioLog.contexts, 1);
+  assert.ok(app.audioLog.oscillators > 0);
+
+  // Pausing stops scheduling additional BGM voices.
+  app.key('KeyP');
+  const countAtPause = app.audioLog.oscillators;
+  app.advance(300);
+  assert.equal(app.audioLog.oscillators, countAtPause);
+
+  // Resuming schedules BGM again, and hiding the tab stops it.
+  app.key('KeyP');
+  app.advance(250);
+  assert.ok(app.audioLog.oscillators > countAtPause);
+  app.doc.hidden = true;
+  app.doc.dispatch('visibilitychange');
+  const countAtHide = app.audioLog.oscillators;
+  app.advance(300);
+  assert.equal(app.audioLog.oscillators, countAtHide);
+  app.doc.hidden = false;
+
+  // Toggling music off persists independently of sound setting.
+  app.click('music');
+  assert.equal(app.$('music').textContent, '음악 꺼짐');
+  assert.equal(app.$('music').getAttribute('aria-pressed'), 'false');
+  assert.equal(app.saved().settings.music, false);
+  assert.equal(app.saved().settings.sound, true);
+
+  // Reloading restores the saved music=false preference.
+  const reloaded = boot({ progress: app.saved(), audioMode: 'mock' });
+  assert.equal(reloaded.$('music').textContent, '음악 꺼짐');
+  assert.equal(reloaded.$('music').getAttribute('aria-pressed'), 'false');
+
+  // AudioContext construction failure never blocks gameplay.
+  const broken = boot({ audioMode: 'throw' });
+  broken.click('overlay-action');
+  broken.click('music');
+  broken.click('music');
+  broken.advance(100);
+  assert.equal(broken.saved().snapshot.state, 'playing');
+});
+
+test('gallery shows locked stages, opens cleared stage art in large view, and traps focus', () => {
+  const fresh = boot();
+  fresh.click('menu');
+  const galleryBtn = fresh.$('dialog-body').querySelectorAll('button').find(b => b.textContent === '갤러리');
+  assert.ok(galleryBtn);
+  galleryBtn.click();
+  assert.equal(fresh.$('dialog-title').textContent, '갤러리');
+  const freshCards = fresh.$('dialog-body').querySelectorAll('.gallery-card');
+  assert.equal(freshCards.length, 10);
+  assert.ok(freshCards.every(card => card.disabled && /잠김/.test(card.textContent)));
+
+  // Progress with stage 1 and stage 3 cleared unlocks exactly those two in the gallery.
+  const prog = defaultProgress();
+  prog.unlocked = 4;
+  prog.records[0] = { score: 3200, time: 60, lives: 3, largestCapture: 25, medal: 'gold' };
+  prog.records[2] = { score: 2800, time: 75, lives: 2, largestCapture: 19, medal: 'silver' };
+  const cleared = boot({ progress: prog });
+  cleared.click('menu');
+  cleared.$('dialog-body').querySelectorAll('button').find(b => b.textContent === '갤러리').click();
+  const cards = cleared.$('dialog-body').querySelectorAll('.gallery-card');
+  assert.equal(cards[0].disabled, false);
+  assert.equal(cards[1].disabled, true);
+  assert.equal(cards[2].disabled, false);
+  assert.match(cards[1].textContent, /잠김/);
+
+  // Clicking a cleared card opens the large view with the stage image.
+  cards[0].click();
+  assert.match(cleared.$('dialog-title').textContent, /^01 · /);
+  const fullImg = cleared.$('dialog-body').querySelectorAll('img').find(img => img.classList.contains('gallery-full'));
+  assert.ok(fullImg);
+  assert.equal(fullImg.src, 'assets/stages/stage01.jpg');
+  assert.equal(cleared.doc.querySelector('.dialog-card').classList.contains('dialog-wide'), true);
+
+  // Image error shows fallback text instead of failing.
+  fullImg.dispatch('error');
+  assert.equal(fullImg.hidden, true);
+  assert.equal(cleared.$('dialog-body').querySelectorAll('.gallery-fallback')[0].hidden, false);
+
+  // Focus trap stays inside dialog, back returns to gallery list, and Escape closes cleanly.
+  assert.equal(cleared.doc.activeElement, cleared.$('dialog-close'));
+  const backwards = cleared.key('Tab', { shiftKey: true });
+  assert.equal(backwards.defaultPrevented, true);
+  assert.notEqual(cleared.doc.activeElement, cleared.$('dialog-close'));
+  const backBtn = cleared.$('dialog-body').querySelectorAll('button').find(b => b.textContent.includes('갤러리 목록'));
+  assert.ok(backBtn);
+  backBtn.click();
+  assert.equal(cleared.$('dialog-title').textContent, '갤러리');
+  cleared.key('Escape');
+  assert.equal(cleared.$('dialog').hidden, true);
+  assert.equal(cleared.doc.querySelector('.dialog-card').classList.contains('dialog-wide'), false);
+});
+
+test('game plays and captures cleanly when stage art fails to load or loads successfully', () => {
+  for (const imageMode of ['error', 'load']) {
+    const source = new Engine(); source.start(); source.toggleDraw();
+    for (let i = 0; i < 10; i++) source.move('up');
+    for (let i = 0; i < 20; i++) source.move('left');
+    for (let i = 0; i < 9; i++) source.move('down');
+    const app = boot({ progress: savedEngine(source), imageMode });
+    assert.ok(app.imageRequests.includes('assets/stages/stage01.jpg'), imageMode);
+    app.click('overlay-action');
+    app.key('ArrowDown'); app.advance(150); app.release('ArrowDown');
+    assert.ok(app.saved().snapshot.score > 0, imageMode);
+    // Advance past the 0.6s capture radial reveal without error.
+    app.advance(750);
+    assert.equal(app.saved().snapshot.state, 'playing', imageMode);
+  }
+});
+
+test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enabled, and footer shows v0.6.0', () => {
+  const makeNearlyWon = () => {
+    const source = new Engine(); source.start();
+    for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+    source.toggleDraw(); for (let i = 0; i < 59; i++) source.move('up');
+    for (let i = 0; i < 24; i++) source.move('left');
+    source.toggleDraw(); for (let i = 0; i < 58; i++) source.move('down');
+    return source;
+  };
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /NEON TERRITORY <b>v0\.6\.0<\/b>/);
+  const normal = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'load', audioMode: 'mock', reducedMotion: false });
+  normal.click('overlay-action'); normal.key('ArrowDown'); normal.advance(150); normal.release('ArrowDown');
+  assert.equal(normal.saved().snapshot.state, 'won');
+  assert.equal(normal.$('overlay').hidden, true);
+  const countAtWin = normal.audioLog.oscillators;
+  normal.advance(1550);
+  assert.equal(normal.$('overlay').hidden, false);
+  // BGM stops on result screen (no additional oscillators scheduled after win).
+  assert.equal(normal.audioLog.oscillators, countAtWin);
+
+  const reduced = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'load', reducedMotion: true });
+  reduced.click('overlay-action'); reduced.key('ArrowDown'); reduced.advance(150); reduced.release('ArrowDown');
+  assert.equal(reduced.saved().snapshot.state, 'won');
+  assert.equal(reduced.$('overlay').hidden, false);
 });
