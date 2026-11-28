@@ -1,4 +1,4 @@
-/* NEON TERRITORY v0.6.0 — presentation, persistence and browser lifecycle. */
+/* NEON TERRITORY v0.6.1 — presentation, persistence and browser lifecycle. */
 (() => {
   'use strict';
   const {Engine, STAGES, W, H, SEA, SAFE, TRAIL} = window.NeonEngine;
@@ -441,7 +441,8 @@
   }
   function processEvents() {
     for(const event of engine.drainEvents()){
-      if(event.type==='capture'){showCapture(event);save();}
+      // A latched swipe stops after each capture so auto-draw never re-enters the dark ground unintentionally.
+      if(event.type==='capture'){showCapture(event);controls?.clearLatch?.();save();}
       if(event.type==='itemSpawn'){sound('itemSpawn');}
       if(event.type==='itemPickup'){
         const info=itemFeedback[event.kind]||{message:'아이템을 얻었어!',color:'#72fbd6',sound:'item'};
@@ -475,7 +476,7 @@
         const medal=medalNames[event.result?.medal];
         const summary=`${medal?`${medal} · `:''}${Math.round(event.result?.score??engine.score).toLocaleString('ko-KR')}점.`;
         message(engine.state==='complete'?`모든 스테이지 클리어! ${summary}`:`${engine.stageIndex+1}스테이지 클리어! ${summary}`);
-        sound('win');stopMusic();startWinReveal();save();
+        controls.clear();sound('win');stopMusic();startWinReveal();save();
       }
     }
   }
@@ -527,9 +528,10 @@
     $('progress').setAttribute('aria-valuetext',`${engine.percent.toFixed(1)}%, 목표 ${engine.stage.goal}%`);
     $('mode').textContent=drawing?'선 연결 중':engine.armed?'선 긋기 준비':'안전 영역';
     for(const id of ['draw','draw-touch']){
-      $(id).disabled=!playing||drawing||engine.respawn>0;
-      $(id).textContent=drawing?'선을 연결해':engine.armed?'선 긋기 끄기':'선 긋기 켜기';
-      $(id).classList.toggle('active',engine.armed);$(id).setAttribute('aria-pressed',String(engine.armed));
+      const el=$(id);if(!el)continue;
+      el.disabled=!playing||drawing||engine.respawn>0;
+      el.textContent=drawing?'선을 연결해':engine.armed?'선 긋기 끄기':'선 긋기 켜기';
+      el.classList.toggle('active',engine.armed);el.setAttribute('aria-pressed',String(engine.armed));
     }
     for(const id of ['abort','abort-touch'])$(id).disabled=!playing||!drawing;
     for(const id of ['pause','pause-touch']){
@@ -541,7 +543,7 @@
     uiState=engine.state;document.body.dataset.gameState=engine.state;
     if(playing){$('overlay').hidden=true;return;}
     if(engine.state==='ready')setOverlay(`STAGE ${engine.stageIndex+1} / 10`,engine.stage.title,
-      `${engine.stageIndex===0?'선 긋기 버튼 / Space를 켜고, 빈 땅을 둘러싸 안전 영역에 연결해.':engine.stage.hint} 목표 ${engine.stage.goal}% · 적 ${engine.stage.count}마리.`,'게임 시작');
+      `${engine.stageIndex===0?'PC는 방향키/WASD와 Space로 선을 그어. 모바일은 화면이나 패드를 밀면 그 방향으로 계속 움직여. 톡 치면 멈추고, 안전 영역 밖으로 나가면 선이 자동으로 그어져.':engine.stage.hint} 목표 ${engine.stage.goal}% · 적 ${engine.stage.count}마리.`,'게임 시작');
     else if(engine.state==='paused')setOverlay(restored?'SAVED GAME':'PAUSED',restored?'하던 곳부터 이어가자.':'잠깐 쉬어가기',
       engine.trail.length?'그리던 선까지 그대로야. 계속하기를 누르면 움직여.':'계속하기를 누르면 멈춘 자리에서 이어져.','계속하기',`${engine.percent.toFixed(1)}% · ${timeText(engine.elapsed)} · ${engine.lives}회 남음`);
     else if(engine.state==='lost')setOverlay('TRY AGAIN','다시 땅을 넓혀볼까?',
@@ -556,10 +558,10 @@
     }
   }
   function startStage(index,showIntro=false) {
-    engine=new Engine({stageIndex:index});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
+    engine=new Engine({stageIndex:index,autoDraw:controls?.getInputMode()==='touch'});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
     clearShake();activeReveal=null;winReveal=null;lastCapturePos=null;skipRevealKey=null;musicStep=0;
     $('capture-toast').hidden=true;invalidateGround();ensureStageArt(index);resetClock();if(!showIntro)engine.start();
-    message(`${engine.stage.title} · 선 긋기를 켠 뒤 빈 땅을 둘러싸고 안전 영역으로 돌아와.`);
+    message(`${engine.stage.title} · 빈 땅을 둘러싸고 안전 영역으로 돌아와. 모바일은 밀어서 이동·톡 치면 멈춤.`);
     save();syncUI(true);if(showIntro)$('overlay-action').focus({preventScroll:true});else focusGame();
   }
   function activate() {
@@ -569,7 +571,8 @@
     else if(engine.state==='lost')return startStage(engine.stageIndex);
     else if(engine.state==='won')return startStage(engine.stageIndex+1,true);
     else if(engine.state==='complete')return startStage(0);
-    restored=false;resetClock();message(engine.trail.length?'선을 안전 영역에 연결해.':engine.armed?'선 긋기가 켜져 있어. 빈 땅으로 출발해.':'선 긋기를 켜고 빈 땅으로 이동해봐.');
+    engine.autoDraw=controls?.getInputMode()==='touch';
+    restored=false;resetClock();message(engine.trail.length?'선을 안전 영역에 연결해.':engine.autoDraw?'화면을 밀면 그 방향으로 계속 움직여. 톡 치면 멈춰. 안전 영역 밖으로 나가면 선이 자동으로 그어져.':engine.armed?'선 긋기가 켜져 있어. 빈 땅으로 출발해.':'PC는 Space로 선 긋기 켜기, 모바일은 밀어서 이동하면 선이 자동으로 그어져.');
     save();syncUI(true);focusGame();
   }
   function pauseGame() {
@@ -748,8 +751,9 @@
   function help() {
     openDialog('땅을 넓히는 방법','길게 그린 선도 양쪽에 적이 있으면 선만 확보돼. 적이 없는 쪽을 만들어야 땅이 채워져.');
     const items=[
-      '① 이동: 방향키 / WASD. 휴대폰은 방향패드를 누른 채 손가락을 밀어 방향을 바꿔.',
-      '② Space / 선 긋기 버튼으로 준비하고 빈 땅으로 출발해. ③ 민트색 안전 영역에 연결하면 확보 완료!',
+      '① PC 조작: 방향키 / WASD를 누르는 동안 이동하고, Space로 선 긋기를 켠 뒤 빈 땅으로 출발해.',
+      '② 모바일 조작: 게임판이나 스와이프 패드를 밀면 그 방향으로 계속 움직여. 손가락을 떼도 유지되고, 톡 치면 멈춰. 안전 영역 밖으로 나가면 선이 자동으로 그어져.',
+      '③ 민트색 안전 영역에 선을 연결하면 적이 없는 쪽을 차지해.',
       '적이 미완성 선에 닿으면 기회 1개를 잃어. 내 선은 건널 수 없고, X / 긴급 귀환은 기회 1개를 쓰고 출발점으로 돌아와.',
       '안전 영역에서는 이동이 1.6배 빨라. 처음부터 있던 안전 섬은 확보할 땅의 계산에서 제외돼.',
       '한 번에 크게 확보할수록 추가 점수를 받아. 클리어 때 남은 기회와 시간 보너스가 붙어. 시간제한은 없어.',
@@ -1156,12 +1160,14 @@
     $('fullscreen').textContent=document.fullscreenElement||document.body.classList.contains('focus-mode')?'화면 복원':'화면 확대';
   }
   controls=window.NeonControls.createControls({
-    pad:$('dpad'),canvas,isPlaying:()=>engine.state==='playing',isPaused:()=>engine.state==='paused',
-    onDraw:draw,onAbort:abort,onPause:togglePause,onMenu:stageMenu,onFullscreen:fullscreen
+    pad:$('swipe-pad'),canvas,isPlaying:()=>engine.state==='playing',isPaused:()=>engine.state==='paused',
+    onDraw:draw,onAbort:abort,onPause:togglePause,onMenu:stageMenu,onFullscreen:fullscreen,
+    onInputMode:mode=>{engine.autoDraw=mode==='touch';}
   });
+  engine.autoDraw=controls.getInputMode()==='touch';
   $('overlay-action').addEventListener('click',activate);
   $('overlay-secondary').addEventListener('click',stageMenu);
-  for(const id of ['draw','draw-touch'])$(id).addEventListener('click',draw);
+  for(const id of ['draw','draw-touch']){const el=$(id);if(el)el.addEventListener('click',draw);}
   for(const id of ['abort','abort-touch'])$(id).addEventListener('click',abort);
   for(const id of ['pause','pause-touch'])$(id).addEventListener('click',togglePause);
   $('menu').addEventListener('click',stageMenu);$('records').addEventListener('click',records);$('help').addEventListener('click',help);
@@ -1220,7 +1226,7 @@
     const dt=last?Math.max(0,Math.min((now-last)/1000,.08)):0;last=now;
     if(engine.state==='playing'&&$('dialog').hidden){
       accumulator+=dt;
-      while(accumulator>=STEP){engine.step(STEP,controls.getDirection());accumulator-=STEP;processEvents();if(engine.state!=='playing'){accumulator=0;break;}}
+      while(accumulator>=STEP){engine.step(STEP,controls.getDirection());accumulator-=STEP;processEvents();if(engine.moveBlocked)controls.clearLatch();if(engine.state!=='playing'){controls.clear();accumulator=0;break;}}
       if(now-lastSave>2000){save();lastSave=now;}
     }else accumulator=0;
     if(now-lastHUD>80||uiState!==engine.state){syncUI();lastHUD=now;}
@@ -1228,6 +1234,6 @@
     render((engine.state==='paused'||!$('dialog').hidden)?0:dt);requestAnimationFrame(frame);
   }
   updateSound();updateMusic();ensureStageArt(engine.stageIndex);
-  message(restored?'저장된 진행을 불러왔어. 준비되면 계속하기를 눌러.':'선을 긋고 안전 영역으로 돌아오면 적이 없는 땅이 네 것이 돼.');
+  message(restored?'저장된 진행을 불러왔어. 준비되면 계속하기를 눌러.':'PC는 방향키/WASD + Space, 모바일은 밀어서 이동·톡 치면 멈춰. 안전 영역으로 돌아오면 땅을 차지해.');
   syncUI(true);resize();save();requestAnimationFrame(frame);
 })();

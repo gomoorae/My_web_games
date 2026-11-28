@@ -14,7 +14,7 @@
   const ITEM_ENEMY_DIST = 6, ITEM_PLAYER_DIST = 8, ITEM_SCORE = 150;
   const FREEZE_DURATION = 3, BOOST_DURATION = 6, BOOST_MULTIPLIER = 1.5;
   const STAGES = [
-    { name: 'FIRST LIGHT', title: '첫 번째 경계', goal: 75, speed: 9.5, layout: 'open', types: ['drifter', 'drifter', 'drifter'], turnBase: 1.8, turnRange: 1.2, hint: '선 긋기를 켜고 출발해. 안전 영역에 돌아오면 적 없는 땅을 확보해.' },
+    { name: 'FIRST LIGHT', title: '첫 번째 경계', goal: 75, speed: 9.5, layout: 'open', types: ['drifter', 'drifter', 'drifter'], turnBase: 1.8, turnRange: 1.2, hint: '안전 영역에서 빈 땅으로 나가 둘러싼 뒤 돌아오면 적 없는 땅을 확보해.' },
     { name: 'REFLECTION', title: '반사의 법칙', goal: 75, speed: 12, layout: 'open', types: ['ricochet', 'drifter', 'ricochet'], turnBase: 1.6, turnRange: 1, hint: '보라색 사각형은 직선으로 반사해. 움직임을 읽고 긴 선에 도전해봐.' },
     { name: 'SAFE HARBOUR', title: '안전한 섬', goal: 78, speed: 12, layout: 'island', types: ['drifter', 'ricochet', 'drifter', 'ricochet'], turnBase: 1.4, turnRange: .8, hint: '중앙의 안전 섬도 귀환 지점이야. 섬까지 연결해 출발점을 늘려봐.' },
     { name: 'THE WATCHER', title: '선을 읽는 자', goal: 80, speed: 14.5, layout: 'peninsula', types: ['hunter', 'ricochet', 'drifter', 'drifter'], turnBase: 1.2, turnRange: .8, hint: '주황색 마름모 추적자는 예고 후 네 위치로 방향을 바꿔. 예고선을 보고 귀환해.' },
@@ -48,7 +48,7 @@
   const adjacent = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W)) === 1;
 
   class Engine {
-    constructor({ stageIndex = 0, rng = Math.random, items = true } = {}) {
+    constructor({ stageIndex = 0, rng = Math.random, items = true, autoDraw = false } = {}) {
       this.stageIndex = integer(stageIndex, 0, STAGES.length - 1) ? stageIndex : 0;
       this.rng = typeof rng === 'function' ? rng : Math.random;
       this.grid = new Uint8Array(W * H);
@@ -76,9 +76,9 @@
           baseSpeed, turn: kind === 'charger' ? 2.5 + i * .25 : this.stage.turnBase + i * .35,
           warning: 0, intentAngle: angle, dashTime: 0 };
       });
-      this.trail = []; this.state = 'ready'; this.armed = false; this.lives = 3;
+      this.trail = []; this.state = 'ready'; this.armed = false; this.autoDraw = Boolean(autoDraw); this.lives = 3;
       this.elapsed = 0; this.percent = 0; this.score = 0; this.largestCapture = 0; this.captures = 0;
-      this.respawn = 0; this.revision = 1; this.groundRevision = 1; this.trapped = false; this.result = null;
+      this.respawn = 0; this.revision = 1; this.groundRevision = 1; this.trapped = false; this.moveBlocked = false; this.result = null;
       this.item = null; this.effects = { freeze: 0, boost: 0, shield: false };
       this._nextItemSpawn = ITEM_FIRST_SPAWN; this._itemsEnabled = items !== false;
       this._events = []; this._moveClock = 0; this._lastDirection = null;
@@ -189,7 +189,15 @@
       const [dx, dy] = VECTORS[direction], nx = this.player.x + dx, ny = this.player.y + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) return false;
       const kind = this.at(nx, ny);
-      if (kind === SEA && !this.armed) { this._blocked('선 긋기를 켜면 어두운 영역으로 나갈 수 있어.'); return false; }
+      if (kind === SEA && !this.armed) {
+        if (this.autoDraw) {
+          this.armed = true;
+          this._events.push({ type: 'armed', armed: true });
+        } else {
+          this._blocked('선 긋기를 켜면 어두운 영역으로 나갈 수 있어.');
+          return false;
+        }
+      }
       if (kind === TRAIL) { this._blocked(this.trapped ? '자신의 선에 갇혔어. 긴급 귀환으로 출발점에 돌아갈 수 있어. (기회 −1)' : '자신의 선은 지나갈 수 없어. 다른 방향으로 돌아가.'); return false; }
       if (kind === SEA && !this.trail.length) this.anchor = { ...this.player };
       this.player = { x: nx, y: ny };
@@ -318,6 +326,7 @@
     }
 
     step(dt, direction = null) {
+      this.moveBlocked = false;
       if (this.state !== 'playing' || !finite(dt, 0, 1) || dt === 0) return;
       if (!VECTORS[direction]) direction = null;
       let remaining = dt;
@@ -349,7 +358,7 @@
           if (!this._lastDirection) this._moveClock = 1 / speed;
           this._lastDirection = direction; this._moveClock += delta;
           // At most one cell per 120 Hz update, including when switching to the faster safe pace.
-          if (this._moveClock + 1e-9 >= 1 / speed) { this._moveClock = Math.max(0, this._moveClock - 1 / speed); this.move(direction); }
+          if (this._moveClock + 1e-9 >= 1 / speed) { this._moveClock = Math.max(0, this._moveClock - 1 / speed); this.moveBlocked = !this.move(direction); }
         } else this._resetMotion();
         if (this.state !== 'playing') break;
         if (!hadItem) this._updateItemSpawn(delta);

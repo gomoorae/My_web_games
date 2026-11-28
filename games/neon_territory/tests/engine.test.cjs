@@ -874,3 +874,87 @@ test('groundRevision increments only when SAFE cells change or restore, not on t
   assert.ok(restored);
   assert.ok(restored.groundRevision > 1);
 });
+
+test('autoDraw defaults to false, auto-arms into SEA with armed event when true, and is excluded from snapshots', () => {
+  // Default autoDraw=false keeps existing manual arming behavior.
+  const manual = begun();
+  assert.equal(manual.autoDraw, false);
+  assert.equal(manual.move('up'), false);
+  assert.equal(manual.armed, false);
+  assert.equal(manual.trail.length, 0);
+  assert.deepEqual(manual.player, { x: 48, y: 59 });
+  assert.ok(manual.drainEvents().some(e => e.type === 'blocked'));
+
+  // autoDraw=true via constructor or property arms automatically only when entering SEA.
+  const auto = new Engine({ rng: () => 0.5, autoDraw: true });
+  auto.start();
+  auto.drainEvents();
+  assert.equal(auto.autoDraw, true);
+  assert.equal(auto.move('left'), true);
+  assert.equal(auto.armed, false, 'moving along SAFE stays unarmed');
+  assert.equal(auto.trail.length, 0);
+  assert.equal(auto.drainEvents().some(e => e.type === 'armed'), false);
+
+  assert.equal(auto.move('up'), true);
+  assert.equal(auto.armed, true);
+  assert.equal(auto.trail.length, 1);
+  assert.deepEqual(auto.player, { x: 47, y: 58 });
+  const events = auto.drainEvents();
+  assert.deepEqual(events.filter(e => e.type === 'armed'), [{ type: 'armed', armed: true }]);
+  assert.ok(events.some(e => e.type === 'trailStart'));
+
+  // Completing a capture resets armed, and entering SEA beyond the newly captured area auto-arms again.
+  walk(auto, ['up', 4], ['left', 6], ['down', 5]);
+  assert.equal(auto.armed, false);
+  assert.equal(auto.trail.length, 0);
+  auto.drainEvents();
+  // Step left onto uncaptured border (x=40, y=59), then up into SEA (x=40, y=58).
+  assert.equal(auto.move('left'), true);
+  assert.equal(auto.armed, false);
+  assert.equal(auto.move('up'), true);
+  assert.equal(auto.armed, true);
+  assert.ok(auto.drainEvents().some(e => e.type === 'armed' && e.armed === true));
+
+  // Save format stays unchanged: autoDraw is not persisted and restores as false.
+  const snapshot = JSON.parse(JSON.stringify(auto.toJSON()));
+  assert.equal('autoDraw' in snapshot, false);
+  const restored = Engine.fromJSON(snapshot);
+  assert.ok(restored);
+  assert.equal(restored.autoDraw, false);
+  restored.autoDraw = true;
+  assert.equal(restored.autoDraw, true);
+});
+
+test('step reports moveBlocked when hitting the outer wall or own trail without blocking valid movement', () => {
+  const game = begun();
+  game.autoDraw = true;
+
+  // Moving along SAFE succeeds -> moveBlocked is false.
+  game.step(1 / 120, 'left');
+  assert.equal(game.moveBlocked, false);
+  assert.equal(game.player.x, 47);
+
+  // Turning into the outer wall at y=59 reports moveBlocked once the next move tick fires.
+  let blockedWall = false;
+  for (let i = 0; i < 6; i++) {
+    game.step(1 / 120, 'down');
+    if (game.moveBlocked) { blockedWall = true; break; }
+  }
+  assert.equal(blockedWall, true);
+  assert.deepEqual(game.player, { x: 47, y: 59 });
+
+  // From rest, moving immediately into the outer wall reports moveBlocked on the first tick.
+  game.step(1 / 120, null);
+  game.step(1 / 120, 'down');
+  assert.equal(game.moveBlocked, true);
+
+  // Entering SEA and bumping own trail reports moveBlocked even on immediate repeated attempts.
+  walk(game, ['up', 3]);
+  game.drainEvents();
+  game.step(1 / 120, null);
+  game.step(1 / 120, 'down');
+  assert.equal(game.moveBlocked, true);
+  game.step(1 / 120, null);
+  game.step(1 / 120, 'down');
+  assert.equal(game.moveBlocked, true);
+});

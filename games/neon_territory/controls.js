@@ -6,6 +6,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const SWIPE_THRESHOLD = 18;
+  const TAP_MAX_DIST = 10;
+  const TAP_MAX_MS = 250;
+
   const DIRECTIONS = {
     ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right'
@@ -16,46 +20,68 @@
     f: 'KeyF', m: 'KeyM', ' ': 'Space', Escape: 'Escape', Esc: 'Escape'
   };
 
-  /** A normalized cross pad: its center stops movement, and a short overshoot is allowed. */
-  function directionFromPoint(rect, x, y, options = {}) {
-    if (!rect || ![rect.left, rect.top, rect.width, rect.height, x, y].every(Number.isFinite) ||
-        rect.width <= 0 || rect.height <= 0) return null;
-    const deadZone = Math.max(0, Math.min(.8, options.deadZone ?? .18));
-    const outerMargin = Math.max(0, Math.min(2, options.outerMargin ?? .4));
-    const dx = (x - rect.left - rect.width / 2) / (rect.width / 2);
-    const dy = (y - rect.top - rect.height / 2) / (rect.height / 2);
-    const distance = Math.max(Math.abs(dx), Math.abs(dy));
-    if (distance <= deadZone || distance > 1 + outerMargin) return null;
-    return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+  /** Determine cardinal direction from a swipe delta once past the pixel threshold. */
+  function directionFromSwipe(dx, dy, threshold = SWIPE_THRESHOLD) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(threshold) || threshold <= 0) return null;
+    if (Math.hypot(dx, dy) < threshold) return null;
+    return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
   }
 
   function createControls(options = {}) {
     const { pad, canvas } = options;
-    const doc = options.document || (pad && pad.ownerDocument) ||
+    const doc = options.document || (pad && pad.ownerDocument) || (canvas && canvas.ownerDocument) ||
       (typeof document !== 'undefined' ? document : null);
     const win = options.window || (doc && doc.defaultView) ||
       (typeof window !== 'undefined' ? window : null);
-    const buttons = pad ? Array.from(pad.querySelectorAll('[data-dir]')) : [];
+    const surfaces = [];
+    if (pad) surfaces.push(pad);
+    if (canvas && canvas !== pad) surfaces.push(canvas);
+    const indicators = pad && pad.querySelectorAll ? Array.from(pad.querySelectorAll('[data-dir]')) : [];
+    const swipeThreshold = Number.isFinite(options.swipeThreshold) && options.swipeThreshold > 0 ? options.swipeThreshold : SWIPE_THRESHOLD;
+    const tapMaxDistance = Number.isFinite(options.tapMaxDistance) && options.tapMaxDistance >= 0 ? options.tapMaxDistance : TAP_MAX_DIST;
+    const tapMaxDuration = Number.isFinite(options.tapMaxDuration) && options.tapMaxDuration >= 0 ? options.tapMaxDuration : TAP_MAX_MS;
+    const getNow = typeof options.now === 'function'
+      ? options.now
+      : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
     const keys = new Map();
     const removers = [];
     let enabled = true;
     let destroyed = false;
     let sequence = 0;
     let pointer = null;
+    let latched = null;
+    let inputMode = 'keyboard';
     let published = null;
     const isPlaying = () => enabled && !destroyed && (options.isPlaying ? options.isPlaying() : true);
     const isPaused = () => enabled && !destroyed && Boolean(options.isPaused && options.isPaused());
 
-    function direction() {
-      if (!isPlaying()) return null;
-      let active = pointer && pointer.direction ? pointer : null;
+    function setInputMode(nextMode) {
+      if (nextMode !== inputMode) {
+        inputMode = nextMode;
+        if (options.onInputMode) options.onInputMode(inputMode);
+      }
+    }
+
+    function keyboardDirection() {
+      let active = null;
       for (const held of keys.values()) if (!active || held.order > active.order) active = held;
       return active ? active.direction : null;
     }
 
+    function direction() {
+      if (!isPlaying()) return null;
+      return keyboardDirection() || latched;
+    }
+
     function publish() {
       const next = direction();
-      for (const button of buttons) button.classList.toggle('pressed', button.dataset.dir === next);
+      for (const indicator of indicators) {
+        if (indicator.classList) indicator.classList.toggle('active', indicator.dataset.dir === next);
+      }
+      if (pad) {
+        if (pad.dataset) pad.dataset.dir = next || '';
+        if (pad.classList) pad.classList.toggle('latched', Boolean(latched && isPlaying() && !keys.size));
+      }
       if (next !== published) {
         published = next;
         if (options.onChange) options.onChange(next);
@@ -72,15 +98,27 @@
       const previous = pointer;
       pointer = null;
       // Clear ownership before release: lostpointercapture may dispatch synchronously.
-      if (previous && pad && pad.releasePointerCapture) {
+      if (previous && previous.target && previous.target.releasePointerCapture) {
         try {
-          if (!pad.hasPointerCapture || pad.hasPointerCapture(previous.id)) pad.releasePointerCapture(previous.id);
+          if (!previous.target.hasPointerCapture || previous.target.hasPointerCapture(previous.id)) {
+            previous.target.releasePointerCapture(previous.id);
+          }
         } catch (_) { /* The browser may already have released a cancelled touch. */ }
       }
     }
 
+    function clearLatch() {
+      latched = null;
+      if (pointer) {
+        pointer.anchorX = pointer.lastX;
+        pointer.anchorY = pointer.lastY;
+      }
+      publish();
+    }
+
     function clear() {
       keys.clear();
+      latched = null;
       releasePointer();
       publish();
     }
@@ -107,13 +145,15 @@
       if (next) {
         if (!isPlaying()) return;
         event.preventDefault();
+        latched = null;
+        setInputMode('keyboard');
         if (!keys.has(code)) keys.set(code, { direction: next, order: ++sequence });
         publish();
         return;
       }
       if (code === 'Space' && nativeButton(event.target)) return;
       let callback = null;
-      if (code === 'Space' && isPlaying()) callback = options.onDraw;
+      if (code === 'Space' && isPlaying()) { setInputMode('keyboard'); callback = options.onDraw; }
       else if (code === 'KeyX' && isPlaying()) callback = options.onAbort;
       else if ((code === 'KeyP' || code === 'Escape') && (isPlaying() || isPaused())) callback = options.onPause;
       else if (code === 'KeyF') callback = options.onFullscreen;
@@ -125,52 +165,101 @@
     }
 
     function keyup(event) {
-      if (keys.delete(codeOf(event))) publish();
+      if (keys.delete(codeOf(event))) {
+        if (!keys.size && latched) setInputMode('touch');
+        publish();
+      }
     }
 
-    function pointerdown(event) {
+    function applySwipeMove(x, y) {
+      pointer.lastX = x;
+      pointer.lastY = y;
+      const totalDistance = Math.hypot(x - pointer.startX, y - pointer.startY);
+      if (totalDistance > pointer.maxDistance) pointer.maxDistance = totalDistance;
+      const next = directionFromSwipe(x - pointer.anchorX, y - pointer.anchorY, swipeThreshold);
+      if (next) {
+        pointer.anchorX = x;
+        pointer.anchorY = y;
+        pointer.swiped = true;
+        latched = next;
+        if (!keys.size) setInputMode('touch');
+        publish();
+      }
+    }
+
+    function pointerdown(surface, event) {
       if (!isPlaying() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       event.preventDefault();
-      if (pointer) return; // A second finger can use draw/abort without stealing movement.
-      const arrow = event.target && event.target.closest && event.target.closest('[data-dir]');
-      const arrowDirection = arrow && pad.contains(arrow) && arrow.dataset.dir;
-      const next = ['up', 'down', 'left', 'right'].includes(arrowDirection) ? arrowDirection :
-        directionFromPoint(pad.getBoundingClientRect(), event.clientX, event.clientY);
-      pointer = { id: event.pointerId, direction: next, order: ++sequence };
-      if (pad.setPointerCapture) {
-        try { pad.setPointerCapture(event.pointerId); } catch (_) { /* Document listeners cover a missing capture. */ }
+      if (pointer) return; // A second finger can use abort/pause without stealing direction.
+      const hasEventTime = Number.isFinite(event.timeStamp);
+      pointer = {
+        id: event.pointerId,
+        target: surface,
+        startX: event.clientX,
+        startY: event.clientY,
+        anchorX: event.clientX,
+        anchorY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        startTime: hasEventTime ? event.timeStamp : 0,
+        hasEventTime,
+        startNow: getNow(),
+        maxDistance: 0,
+        swiped: false
+      };
+      if (surface && surface.setPointerCapture) {
+        try { surface.setPointerCapture(event.pointerId); } catch (_) { /* Document listeners cover a missing capture. */ }
       }
       if (canvas && canvas.focus) canvas.focus({ preventScroll: true });
-      publish();
     }
 
     function pointermove(event) {
       if (!pointer || event.pointerId !== pointer.id) return;
       if (!isPlaying()) { clear(); return; }
+      if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
       event.preventDefault();
-      const next = directionFromPoint(pad.getBoundingClientRect(), event.clientX, event.clientY);
-      if (pointer.direction !== next) {
-        pointer.direction = next;
-        pointer.order = ++sequence;
-        publish();
-      }
+      applySwipeMove(event.clientX, event.clientY);
     }
 
-    function pointerend(event) {
+    function pointerup(event) {
       if (!pointer || event.pointerId !== pointer.id) return;
+      const active = pointer;
+      if (!isPlaying()) { clear(); return; }
+      if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+        applySwipeMove(event.clientX, event.clientY);
+      }
+      const endX = Number.isFinite(event.clientX) ? event.clientX : active.lastX;
+      const endY = Number.isFinite(event.clientY) ? event.clientY : active.lastY;
+      const maxDist = Math.max(active.maxDistance, Math.hypot(endX - active.startX, endY - active.startY));
+      const duration = active.hasEventTime && Number.isFinite(event.timeStamp)
+        ? event.timeStamp - active.startTime
+        : getNow() - active.startNow;
+      releasePointer();
+      if (!active.swiped && maxDist < tapMaxDistance && duration < tapMaxDuration) {
+        latched = null;
+      }
+      publish();
+    }
+
+    function pointercancel(event) {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      latched = null;
       releasePointer();
       publish();
     }
 
     listen(doc, 'keydown', keydown);
     listen(doc, 'keyup', keyup);
-    listen(pad, 'pointerdown', pointerdown, { passive: false });
+    for (const surface of surfaces) {
+      listen(surface, 'pointerdown', event => pointerdown(surface, event), { passive: false });
+      listen(surface, 'lostpointercapture', pointercancel);
+      listen(surface, 'contextmenu', event => { if (isPlaying()) event.preventDefault(); });
+    }
     // Captured events bubble to document. These listeners also work when capture is unavailable.
     listen(doc, 'pointermove', pointermove, { passive: false });
-    listen(doc, 'pointerup', pointerend);
-    listen(doc, 'pointercancel', pointerend);
-    listen(pad, 'lostpointercapture', pointerend);
-    listen(pad, 'contextmenu', event => { if (isPlaying()) event.preventDefault(); });
+    listen(doc, 'pointerup', pointerup);
+    listen(doc, 'pointercancel', pointercancel);
     listen(win, 'blur', clear);
     listen(win, 'resize', clear);
     listen(win, 'orientationchange', clear);
@@ -178,6 +267,8 @@
 
     return {
       getDirection: direction,
+      getInputMode: () => inputMode,
+      clearLatch,
       clear,
       setEnabled(value) {
         enabled = Boolean(value);
@@ -192,5 +283,5 @@
     };
   }
 
-  return { createControls, directionFromPoint };
+  return { createControls, directionFromSwipe, SWIPE_THRESHOLD, TAP_MAX_DIST, TAP_MAX_MS };
 });
