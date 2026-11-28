@@ -231,6 +231,11 @@
     audioUnlocked = true;
     if (!progress.settings.sound && !progress.settings.music) return;
     try {
+      // iOS mutes Web Audio under the silent switch unless the page declares a playback session (Safari 17+).
+      const session = typeof navigator !== 'undefined' ? navigator.audioSession : null;
+      if (session && session.type !== 'playback') session.type = 'playback';
+    } catch (_) { /* Older browsers have no audio session API. */ }
+    try {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return;
       if (!audioContext) audioContext = new AudioCtor();
