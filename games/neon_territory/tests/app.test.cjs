@@ -920,3 +920,263 @@ test('effect HUD reserves fixed height on narrow portrait layouts and prevents w
   const active = boot({ progress: savedEngine(source) });
   assert.equal(active.$('hud-effects').hidden, false);
 });
+
+test('enclosing an item stacks nearby floating score labels vertically without overlap', () => {
+  const captureDrawnTexts = app => {
+    const mainCtx = app.$('game').getContext('2d');
+    let frameTexts = [];
+    mainCtx.drawImage = () => { frameTexts = []; };
+    mainCtx.fillText = (text, x, y) => { frameTexts.push({ text, x, y }); };
+    return () => frameTexts.slice();
+  };
+
+  // Bottom-border capture with an enclosed item 1 cell (10px) away: both clamp to the same baseY.
+  const bottomSource = new Engine(); bottomSource.start();
+  for (const enemy of bottomSource.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+  bottomSource.toggleDraw();
+  for (let i = 0; i < 10; i++) bottomSource.move('up');
+  for (let i = 0; i < 20; i++) bottomSource.move('left');
+  for (let i = 0; i < 9; i++) bottomSource.move('down');
+  bottomSource.item = { kind: 'freeze', x: 29, y: 58, life: 10 };
+
+  const bottomApp = boot({ progress: savedEngine(bottomSource), reducedMotion: true });
+  const getBottomTexts = captureDrawnTexts(bottomApp);
+  bottomApp.click('overlay-action');
+  bottomApp.key('ArrowDown'); bottomApp.advance(120); bottomApp.release('ArrowDown');
+  const bottomTexts = getBottomTexts();
+  const itemText = bottomTexts.find(t => t.text === '+150');
+  const captureText = bottomTexts.find(t => t.text !== '+150' && t.text.startsWith('+'));
+  assert.ok(itemText, 'item +150 floating text renders');
+  assert.ok(captureText, 'capture floating text renders');
+  assert.equal(Math.abs(itemText.x - captureText.x), 10);
+  assert.ok(captureText.y - itemText.y >= 18, `expected stacked y gap >= 18px, got capture=${captureText.y}, item=${itemText.y}`);
+
+  // Top-border capture where upward shift would leave the board falls back to stacking downward in-bounds.
+  const topSource = new Engine(); topSource.start();
+  for (const enemy of topSource.enemies) { enemy.x = 80.5; enemy.y = 50.5; }
+  topSource.player = { x: 48, y: 0 }; topSource.anchor = { x: 48, y: 0 };
+  topSource.toggleDraw();
+  for (let i = 0; i < 10; i++) topSource.move('down');
+  for (let i = 0; i < 20; i++) topSource.move('left');
+  for (let i = 0; i < 9; i++) topSource.move('up');
+  topSource.item = { kind: 'boost', x: 29, y: 1, life: 10 };
+
+  const topApp = boot({ progress: savedEngine(topSource), reducedMotion: true });
+  const getTopTexts = captureDrawnTexts(topApp);
+  topApp.click('overlay-action');
+  topApp.key('ArrowUp'); topApp.advance(120); topApp.release('ArrowUp');
+  const topTexts = getTopTexts();
+  const topItem = topTexts.find(t => t.text === '+150');
+  const topCapture = topTexts.find(t => t.text !== '+150' && t.text.startsWith('+'));
+  assert.ok(topItem && topCapture);
+  assert.ok(Math.abs(topItem.y - topCapture.y) >= 18, `expected top-edge separation >= 18px, got capture=${topCapture.y}, item=${topItem.y}`);
+  assert.ok(topItem.y >= 22 && topItem.y <= 578, `expected top-edge label in-bounds, got y=${topItem.y}`);
+
+  // Horizontally distant item floating text keeps its own y without shifting.
+  const farSource = new Engine(); farSource.start();
+  for (const enemy of farSource.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+  farSource.toggleDraw();
+  for (let i = 0; i < 10; i++) farSource.move('up');
+  for (let i = 0; i < 20; i++) farSource.move('left');
+  for (let i = 0; i < 9; i++) farSource.move('down');
+  farSource.item = { kind: 'shield', x: 46, y: 58, life: 10 };
+
+  const farApp = boot({ progress: savedEngine(farSource), reducedMotion: true });
+  const getFarTexts = captureDrawnTexts(farApp);
+  farApp.click('overlay-action');
+  farApp.key('ArrowDown'); farApp.advance(120); farApp.release('ArrowDown');
+  const farTexts = getFarTexts();
+  const farItem = farTexts.find(t => t.text === '+150');
+  const farCapture = farTexts.find(t => t.text !== '+150' && t.text.startsWith('+'));
+  assert.ok(farItem && farCapture);
+  assert.ok(Math.abs(farItem.x - farCapture.x) >= 150);
+  assert.equal(farItem.y, farCapture.y);
+});
+
+test('itemPickup during final winning capture suppresses effect text and prioritizes win status', () => {
+  const makeNearlyWonStage1 = itemKind => {
+    const source = new Engine(); source.start();
+    for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+    source.toggleDraw(); for (let i = 0; i < 59; i++) source.move('up');
+    for (let i = 0; i < 24; i++) source.move('left');
+    source.toggleDraw(); for (let i = 0; i < 58; i++) source.move('down');
+    if (itemKind) source.item = { kind: itemKind, x: 36, y: 30, life: 10 };
+    return source;
+  };
+
+  const baselineApp = boot({ progress: savedEngine(makeNearlyWonStage1(null)), reducedMotion: true });
+  baselineApp.click('overlay-action');
+  baselineApp.key('ArrowDown'); baselineApp.advance(150); baselineApp.release('ArrowDown');
+  const baselineScore = baselineApp.saved().snapshot.score;
+
+  for (const kind of ['freeze', 'shield']) {
+    const app = boot({ progress: savedEngine(makeNearlyWonStage1(kind)), reducedMotion: true });
+    app.click('overlay-action');
+    app.key('ArrowDown'); app.advance(150); app.release('ArrowDown');
+    const snap = app.saved().snapshot;
+    assert.equal(snap.state, 'won', kind);
+    assert.equal(snap.score, baselineScore + 150, `${kind} item +150 awarded during winning capture`);
+    assert.deepEqual(snap.effects, { freeze: 0, boost: 0, shield: false }, kind);
+    assert.equal(app.$('hud-effects').hidden, true, kind);
+    assert.doesNotMatch(app.$('status').textContent, /얼음|멈춰|방패|질주|빨라져/, kind);
+    assert.match(app.$('status').textContent, /1스테이지 클리어/, kind);
+  }
+
+  // Final stage (complete) with enclosed boost item also clears effects and prioritizes all-clear status.
+  const makeNearlyComplete = itemKind => {
+    const finalSource = new Engine({ stageIndex: 9 }); finalSource.start();
+    for (const enemy of finalSource.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+    finalSource.player = { x: 10, y: 0 }; finalSource.anchor = { x: 10, y: 0 };
+    finalSource.toggleDraw();
+    for (let i = 0; i < 10; i++) finalSource.move('down');
+    for (let i = 0; i < 9; i++) finalSource.move('left');
+    if (itemKind) finalSource.item = { kind: itemKind, x: 60, y: 40, life: 10 };
+    return finalSource;
+  };
+  const finalBase = boot({ progress: savedEngine(makeNearlyComplete(null)), reducedMotion: true });
+  finalBase.click('overlay-action');
+  finalBase.key('ArrowLeft'); finalBase.advance(150); finalBase.release('ArrowLeft');
+  const finalBaseScore = finalBase.saved().snapshot.score;
+
+  const finalApp = boot({ progress: savedEngine(makeNearlyComplete('boost')), reducedMotion: true });
+  finalApp.click('overlay-action');
+  finalApp.key('ArrowLeft'); finalApp.advance(150); finalApp.release('ArrowLeft');
+  const finalSnap = finalApp.saved().snapshot;
+  assert.equal(finalSnap.state, 'complete');
+  assert.equal(finalSnap.score, finalBaseScore + 150, 'boost item +150 awarded during final complete capture');
+  assert.deepEqual(finalSnap.effects, { freeze: 0, boost: 0, shield: false });
+  assert.equal(finalApp.$('hud-effects').hidden, true);
+  assert.doesNotMatch(finalApp.$('status').textContent, /얼음|멈춰|방패|질주|빨라져/);
+  assert.match(finalApp.$('status').textContent, /모든 스테이지 클리어/);
+});
+
+test('short portrait and landscape viewports keep minimum 16:10 arena size and allow vertical scrolling without altering standard viewports', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  function parseRules(source, media = null, out = []) {
+    let i = 0;
+    while (i < source.length) {
+      while (i < source.length && /\s/.test(source[i])) i++;
+      if (i >= source.length) break;
+      const brace = source.indexOf('{', i);
+      if (brace === -1) break;
+      const header = source.slice(i, brace).trim();
+      let depth = 1, j = brace + 1;
+      while (j < source.length && depth > 0) {
+        if (source[j] === '{') depth++;
+        else if (source[j] === '}') depth--;
+        j++;
+      }
+      const body = source.slice(brace + 1, j - 1);
+      if (header.startsWith('@media')) {
+        parseRules(body, header.slice('@media'.length).trim(), out);
+      } else {
+        const decls = {};
+        for (const part of body.split(';')) {
+          const colon = part.indexOf(':');
+          if (colon === -1) continue;
+          decls[part.slice(0, colon).trim()] = part.slice(colon + 1).trim();
+        }
+        for (const selector of header.split(',').map(s => s.trim())) {
+          out.push({ media, selector, decls });
+        }
+      }
+      i = j;
+    }
+    return out;
+  }
+
+  function mediaMatches(query, vp) {
+    if (!query) return true;
+    return query.split(',').some(branch => {
+      const clauses = [...branch.matchAll(/\(([^)]+)\)/g)].map(m => m[1].trim());
+      return clauses.every(clause => {
+        const [prop, rawVal] = clause.split(':').map(s => s.trim());
+        if (prop === 'orientation') return rawVal === 'portrait' ? vp.h >= vp.w : vp.w > vp.h;
+        if (prop === 'pointer') return rawVal === vp.pointer;
+        const px = parseFloat(rawVal);
+        if (prop === 'max-width') return vp.w <= px;
+        if (prop === 'min-width') return vp.w >= px;
+        if (prop === 'max-height') return vp.h <= px;
+        if (prop === 'min-height') return vp.h >= px;
+        return false;
+      });
+    });
+  }
+
+  function evalWidthExpr(expr, containerW, svh) {
+    const normalized = expr
+      .replace(/env\([^)]+\)/g, '0')
+      .replace(/100svh/g, String(svh))
+      .replace(/100%/g, String(containerW))
+      .replace(/(\d+(?:\.\d+)?)px/g, '$1')
+      .replace(/\bmin\(/g, 'Math.min(')
+      .replace(/\bmax\(/g, 'Math.max(')
+      .replace(/\bcalc\(/g, '(');
+    return vm.runInNewContext(normalized);
+  }
+
+  const rules = parseRules(css);
+  function computeLayout(vp) {
+    const arenaStyle = {};
+    const shellStyle = {};
+    for (const rule of rules) {
+      if (!mediaMatches(rule.media, vp)) continue;
+      if (rule.selector === '.arena') Object.assign(arenaStyle, rule.decls);
+      if (rule.selector === '.shell') Object.assign(shellStyle, rule.decls);
+    }
+    const width = evalWidthExpr(arenaStyle.width, vp.containerW, vp.h);
+    const height = width * 5 / 8;
+    return { width, height, arenaStyle, shellStyle };
+  }
+
+  // Short portrait screens (including 390x404) never collapse to 0x0, keep 16:10 (>= 256x160), and allow page vertical scroll.
+  for (const vp of [
+    { name: '390x404', w: 390, h: 404, pointer: 'coarse', containerW: 362 },
+    { name: '390x390', w: 390, h: 390, pointer: 'coarse', containerW: 362 },
+    { name: '320x404', w: 320, h: 404, pointer: 'coarse', containerW: 300 }
+  ]) {
+    const layout = computeLayout(vp);
+    assert.equal(layout.width, 256, vp.name);
+    assert.equal(layout.height, 160, vp.name);
+    assert.equal(layout.arenaStyle['aspect-ratio'], '8/5', vp.name);
+    assert.notEqual(layout.shellStyle.overflow, 'hidden', `${vp.name} should scroll vertically`);
+    assert.notEqual(layout.shellStyle.height, '100svh', `${vp.name} should not lock shell height to 100svh`);
+  }
+
+  // Ultra-short landscape also keeps minimum 256x160 and unlocks shell vertical scroll.
+  const ultraShortLandscape = computeLayout({ w: 640, h: 240, pointer: 'coarse', containerW: 376 });
+  assert.equal(ultraShortLandscape.width, 256);
+  assert.equal(ultraShortLandscape.height, 160);
+  assert.equal(ultraShortLandscape.shellStyle.overflow, 'visible');
+  assert.equal(ultraShortLandscape.shellStyle.height, 'auto');
+  assert.equal(ultraShortLandscape.arenaStyle['max-height'], 'none');
+
+  // Ultra-short desktop window also keeps minimum 256x160.
+  const ultraShortDesktop = computeLayout({ w: 1280, h: 220, pointer: 'fine', containerW: 964 });
+  assert.equal(ultraShortDesktop.width, 256);
+  assert.equal(ultraShortDesktop.height, 160);
+
+  // Existing standard viewports remain completely unchanged.
+  const standardCases = [
+    { name: '320x568', vp: { w: 320, h: 568, pointer: 'coarse', containerW: 300 }, w: 262.4, h: 164 },
+    { name: '390x844', vp: { w: 390, h: 844, pointer: 'coarse', containerW: 362 }, w: 362, h: 226.25 },
+    { name: '568x320', vp: { w: 568, h: 320, pointer: 'coarse', containerW: 304 }, w: 304, h: 190 },
+    { name: '844x390', vp: { w: 844, h: 390, pointer: 'coarse', containerW: 558 }, w: 403.2, h: 252 },
+    { name: '1280x800', vp: { w: 1280, h: 800, pointer: 'fine', containerW: 964 }, w: 921.6, h: 576 }
+  ];
+  for (const c of standardCases) {
+    const layout = computeLayout(c.vp);
+    assert.ok(Math.abs(layout.width - c.w) < 0.01, `${c.name} width=${layout.width} expected=${c.w}`);
+    assert.ok(Math.abs(layout.height - c.h) < 0.01, `${c.name} height=${layout.height} expected=${c.h}`);
+  }
+
+  // Runtime check at 390x404 with a 256x160 canvas rect boots and plays cleanly.
+  const app = boot();
+  app.$('game').getBoundingClientRect = () => ({ left: 0, top: 0, width: 256, height: 160 });
+  app.win.innerWidth = 390; app.win.innerHeight = 404;
+  app.win.dispatch('resize');
+  app.click('overlay-action');
+  app.advance(100);
+  assert.equal(app.saved().snapshot.state, 'playing');
+});

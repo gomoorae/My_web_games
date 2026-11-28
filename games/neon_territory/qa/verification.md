@@ -1,18 +1,14 @@
-# NEON TERRITORY 0.5.0 verification
+# NEON TERRITORY 0.6.0 verification
 
-Date: 2026-10-23 (Asia/Seoul).
+Date: 2026-11-28 (Asia/Seoul).
 
-- `node --test tests/*.test.cjs`: 46 tests passed (engine, input, persistence, integrated application).
-- Public GitHub Pages build loaded in the in-app browser without JavaScript warnings or errors.
-- Actual keyboard play: enclosed an empty rectangle, gained 3.9%, scored 504 points, retained all three lives.
-- Split-only capture showed the specific explanation that enemies remained on both sides.
-- Reload restored captured territory, score, timer, lives and paused state; play resumed only after confirmation.
-- Direction-pad drag, stage-selection confirmation, pause/resume, and menu access worked in the browser.
-- Checked desktop 1280×800 and mobile viewports 390×844, 320×568, 844×390, 568×320.
-- At 320×568 all core controls ended above y=458; no horizontal overflow.
-- At 568×320 direction keys were 44×44 and action buttons at least 100×44; no horizontal overflow or clipped controls.
-- Stage, records and help remain reachable from the landscape menu.
+- `npm test` (= `node --test tests/*.test.cjs`): 78 tests passed (engine, items, input, persistence, integrated application).
+- Local static server, in-app browser: stage art loads; captured ground shows the picture at full brightness, unclaimed ground shows a faint preview, initial safe islands show it slightly dimmed with a mint tint.
+- Small capture showed the radial reveal and floating score; restored 55% save on stage 5 rendered the lighthouse picture across the captured half.
+- Injected save with an item and all three effects: shield icon on the board, frozen enemies drawn in ice blue, HUD chips for freeze/boost timers and shield.
+- Gallery: cleared stage opens full-size with medal, score and time; uncleared stages show as locked.
+- Layouts checked at 1280×800, 320×568, 568×320, 390×404: no horizontal overflow; board keeps a minimum 16:10 size on very short portrait screens.
+- No console errors.
+- Independent review by GPT (two rounds): 7 + 3 findings, all fixed with regression tests; fixes re-verified by GPT in headless Chromium.
 
-These are browser viewport and simulated-input checks, not physical iPhone/Android device certification. Ten-stage mechanics and terminal states were tested in the engine suite; the campaign was not manually cleared end to end.
-
-Screenshots: `mobile-portrait.jpg` and `mobile-landscape.jpg`.
+Not verified: physical iPhone/Android devices, iOS Safari audio recovery after tab switch, music/sound mix by ear, a full manual clear of all ten stages.

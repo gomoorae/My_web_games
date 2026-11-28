@@ -293,18 +293,48 @@
     shakeDuration = 0;
     shakeStrength = 0;
   }
+  function floatingHalfWidth(text, size) {
+    return text.length * size * 0.34 + 10;
+  }
   function spawnFloatingScore(points, pos, large=false) {
     if (!Number.isFinite(points) || points <= 0) return;
+    const text = `+${Math.round(points).toLocaleString('ko-KR')}`;
+    const size = large ? 22 : 17;
+    const halfW = floatingHalfWidth(text, size);
     const x = clamp(((pos?.x ?? engine.player.x) + 0.5) * S, 64, CW - 64);
-    const y = clamp(((pos?.y ?? engine.player.y) + 0.5) * S - 14, 38, CH - 34);
+    const baseY = clamp(((pos?.y ?? engine.player.y) + 0.5) * S - 14, 38, CH - 34);
+    const findOverlap = candidateY => floatingTexts.find(ft => {
+      if (ft.life <= 0) return false;
+      const minX = halfW + floatingHalfWidth(ft.text, ft.size);
+      const minY = Math.ceil((size + ft.size) / 2) + 4;
+      return Math.abs(x - ft.x) < minX && Math.abs(candidateY - ft.y) < minY;
+    });
+    let y = baseY;
+    for (let i = 0; i < floatingTexts.length; i++) {
+      const hit = findOverlap(y);
+      if (!hit) break;
+      y = hit.y - (Math.ceil((size + hit.size) / 2) + 4);
+      if (y < 22) break;
+    }
+    if (y < 22 || findOverlap(y)) {
+      y = baseY;
+      for (let i = 0; i < floatingTexts.length; i++) {
+        const hit = findOverlap(y);
+        if (!hit) break;
+        const nextY = hit.y + (Math.ceil((size + hit.size) / 2) + 4);
+        if (nextY > CH - 22) break;
+        y = nextY;
+      }
+      y = clamp(y, 22, CH - 22);
+    }
     floatingTexts.push({
-      text: `+${Math.round(points).toLocaleString('ko-KR')}`,
+      text,
       x, y,
       vy: reduced.matches ? 0 : -42,
       life: 1.05,
       duration: 1.05,
       color: large ? '#ffe894' : '#9effe2',
-      size: large ? 22 : 17
+      size
     });
     if (floatingTexts.length > 16) floatingTexts.splice(0, floatingTexts.length - 16);
   }
@@ -415,7 +445,8 @@
       if(event.type==='itemSpawn'){sound('itemSpawn');}
       if(event.type==='itemPickup'){
         const info=itemFeedback[event.kind]||{message:'아이템을 얻었어!',color:'#72fbd6',sound:'item'};
-        message(info.message);
+        const ended=engine.state==='won'||engine.state==='complete'||engine.state==='lost';
+        if(!ended)message(info.message);
         spawnFloatingScore(ITEM_SCORE,event,false);
         burst((event.x+.5)*S,(event.y+.5)*S,info.color,26);
         sound(info.sound);
@@ -441,6 +472,9 @@
       if(event.type==='blocked')message(event.reason||'내 선은 건널 수 없어. 다른 방향으로 돌아가거나 긴급 귀환을 사용해.');
       if(event.type==='win'){
         window.NeonProgress.recordWin(progress,engine.stageIndex,event.result);
+        const medal=medalNames[event.result?.medal];
+        const summary=`${medal?`${medal} · `:''}${Math.round(event.result?.score??engine.score).toLocaleString('ko-KR')}점.`;
+        message(engine.state==='complete'?`모든 스테이지 클리어! ${summary}`:`${engine.stageIndex+1}스테이지 클리어! ${summary}`);
         sound('win');stopMusic();startWinReveal();save();
       }
     }
