@@ -58,9 +58,9 @@
   },
   {
     "title": "NEON TERRITORY",
-    "description": "예고를 읽고 크게 차지해! 네 가지 적과 달라지는 지형, 점수·메달·자동 저장을 갖춘 10스테이지 땅따먹기. PC와 모바일에서 이어서 즐기세요.",
+    "description": "차지할수록 숨은 그림이 드러난다! 예고를 읽고 크게 둘러싸 열 장의 그림을 모아 보세요. 얼음·방패·질주 아이템, 배경음악, 갤러리를 더한 10스테이지 땅따먹기.",
     "thumbnail": "thumbs/neon_territory.svg",
-    "url": "games/neon_territory/?v=0.5.0",
+    "url": "games/neon_territory/?v=0.6.0",
     "category": "TERRITORY · 땅따먹기",
     "detail": "KEYBOARD + TOUCH · 10 STAGES"
   },

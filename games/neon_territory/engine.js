@@ -78,7 +78,7 @@
       });
       this.trail = []; this.state = 'ready'; this.armed = false; this.lives = 3;
       this.elapsed = 0; this.percent = 0; this.score = 0; this.largestCapture = 0; this.captures = 0;
-      this.respawn = 0; this.revision = 1; this.trapped = false; this.result = null;
+      this.respawn = 0; this.revision = 1; this.groundRevision = 1; this.trapped = false; this.result = null;
       this.item = null; this.effects = { freeze: 0, boost: 0, shield: false };
       this._nextItemSpawn = ITEM_FIRST_SPAWN; this._itemsEnabled = items !== false;
       this._events = []; this._moveClock = 0; this._lastDirection = null;
@@ -164,14 +164,15 @@
       this._events.push({ type: 'itemSpawn', item: { ...this.item } });
     }
 
-    _updateItem(delta) {
-      if (this.item) {
-        if (this.grid[cellIndex(this.item.x, this.item.y)] !== SEA) { this._expireItem(); return; }
-        this.item.life -= delta;
-        if (this.item.life <= 1e-9) this._expireItem();
-        return;
-      }
-      if (!this._itemsEnabled) return;
+    _updateExistingItem(delta) {
+      if (!this.item) return;
+      if (this.grid[cellIndex(this.item.x, this.item.y)] !== SEA) { this._expireItem(); return; }
+      this.item.life -= delta;
+      if (this.item.life <= 1e-9) this._expireItem();
+    }
+
+    _updateItemSpawn(delta) {
+      if (this.item || !this._itemsEnabled) return;
       this._nextItemSpawn -= delta;
       if (this._nextItemSpawn <= 1e-9) { this._nextItemSpawn = 0; this._spawnItem(); }
     }
@@ -254,7 +255,7 @@
       // Convex area bonus rewards taking one larger risk over many tiny cuts.
       const points = Math.round(gain * 100 + (areaCells ? gain * gain * 8 : 0));
       this.score += points; this.captures++; this.largestCapture = Math.max(this.largestCapture, gain);
-      this.armed = false; this.trapped = false; this.anchor = { ...this.player }; this.revision++;
+      this.armed = false; this.trapped = false; this.anchor = { ...this.player }; this.revision++; this.groundRevision++;
       this._events.push({ type: 'capture', gain, areaCells, lineOnly: areaCells === 0, cells, points, position: { ...this.player } });
       this.effects.shield = false;
       if (this.item) {
@@ -339,7 +340,8 @@
         }
         if (enemyDelta > 0) for (const enemy of this.enemies) this._moveEnemy(enemy, enemyDelta);
         if (this.state !== 'playing') break;
-        const itemBeforeMove = this.item;
+        const hadItem = Boolean(this.item);
+        if (hadItem) this._updateExistingItem(delta);
         if (direction && this.respawn === 0) {
           const [dx, dy] = VECTORS[direction];
           const drawSpeed = boosted ? DRAW_SPEED * BOOST_MULTIPLIER : DRAW_SPEED;
@@ -350,7 +352,7 @@
           if (this._moveClock + 1e-9 >= 1 / speed) { this._moveClock = Math.max(0, this._moveClock - 1 / speed); this.move(direction); }
         } else this._resetMotion();
         if (this.state !== 'playing') break;
-        if (this.item === itemBeforeMove) this._updateItem(delta);
+        if (!hadItem) this._updateItemSpawn(delta);
       }
     }
 
@@ -438,7 +440,7 @@
         game.armed = data.armed; game.lives = data.lives; game.elapsed = data.elapsed; game.percent = percent;
         game.score = data.score; game.largestCapture = data.largestCapture; game.captures = data.captures;
         game.respawn = data.respawn; game.result = result; game.item = item; game.effects = effects;
-        game._nextItemSpawn = nextItemSpawn; game.revision++;
+        game._nextItemSpawn = nextItemSpawn; game.revision++; game.groundRevision++;
         game.trapped = !!game.trail.length && Object.values(VECTORS).every(([dx, dy]) => game.at(game.player.x + dx, game.player.y + dy) === TRAIL);
         return game;
       } catch (_) { return null; }

@@ -783,3 +783,94 @@ test('invalid item, effects, and nextItemSpawn snapshot fields are rejected', ()
     assert.equal(Engine.fromJSON(snapshot), null, reason);
   }
 });
+
+test('item expiring on the same tick expires before player movement or capture', () => {
+  const setupAtExpiry = () => {
+    const game = new Engine({ rng: () => 0.99 });
+    game.start();
+    advance(game, 8);
+    assert.ok(game.item);
+    assert.equal(game.item.y, H - 2, 'rng=0.99 spawns an item right above the bottom border');
+    const dx = game.item.x - game.player.x;
+    walk(game, [dx >= 0 ? 'right' : 'left', Math.abs(dx)]);
+    assert.deepEqual(game.player, { x: game.item.x, y: game.item.y + 1 });
+    game.toggleDraw();
+    // Advance 1439 ticks (12s - 1 tick) so the next 1/120s tick is the exact expiry tick.
+    for (let i = 0; i < 12 * 120 - 1; i++) game.step(1 / 120, null);
+    assert.ok(game.item);
+    assert.ok(game.item.life > 0 && game.item.life <= 1 / 120 + 1e-8);
+    game.drainEvents();
+    return game;
+  };
+
+  // Moving onto the item on its exact expiry tick must yield itemExpire, matching standing still.
+  const moving = setupAtExpiry();
+  const idle = setupAtExpiry();
+  const target = { x: moving.item.x, y: moving.item.y };
+  moving.step(1 / 120, 'up');
+  idle.step(1 / 120, null);
+  assert.deepEqual(moving.player, target);
+  assert.equal(moving.item, null);
+  assert.equal(idle.item, null);
+  assert.equal(moving.score, 0);
+  const moveEvents = moving.drainEvents();
+  const idleEvents = idle.drainEvents();
+  assert.equal(moveEvents.filter(e => e.type === 'itemExpire').length, 1);
+  assert.equal(moveEvents.some(e => e.type === 'itemPickup'), false);
+  assert.equal(idleEvents.filter(e => e.type === 'itemExpire').length, 1);
+  assert.equal(idleEvents.some(e => e.type === 'itemPickup'), false);
+
+  // Moving one tick before expiry still picks up the item normally.
+  const early = new Engine({ rng: () => 0.99 });
+  early.start();
+  advance(early, 8);
+  const dx = early.item.x - early.player.x;
+  walk(early, [dx >= 0 ? 'right' : 'left', Math.abs(dx)]);
+  early.toggleDraw();
+  for (let i = 0; i < 12 * 120 - 2; i++) early.step(1 / 120, null);
+  early.drainEvents();
+  early.step(1 / 120, 'up');
+  assert.equal(early.item, null);
+  assert.equal(early.score, 150);
+  assert.equal(early.drainEvents().filter(e => e.type === 'itemPickup').length, 1);
+
+  // Closing an enclosing capture on the exact expiry tick also expires the item before capture.
+  const captureGame = begun();
+  captureGame.enemies.forEach((enemy, i) => { enemy.x = 10.5 + i * 3; enemy.y = 10.5; });
+  captureGame.item = { kind: 'freeze', x: 38, y: 54, life: 1 / 120 };
+  captureGame.toggleDraw();
+  walk(captureGame, ['up', 10], ['left', 20], ['down', 9]);
+  captureGame.drainEvents();
+  captureGame.step(1 / 120, 'down');
+  const capEvents = captureGame.drainEvents();
+  const cap = capEvents.find(e => e.type === 'capture');
+  assert.ok(cap);
+  assert.equal(captureGame.item, null);
+  assert.equal(capEvents.filter(e => e.type === 'itemExpire').length, 1);
+  assert.equal(capEvents.some(e => e.type === 'itemPickup'), false);
+  assert.equal(captureGame.score, cap.points);
+  assert.equal(captureGame.effects.freeze, 0);
+});
+
+test('groundRevision increments only when SAFE cells change or restore, not on trail moves or trail loss', () => {
+  const game = begun();
+  const initialGroundRev = game.groundRevision;
+  const initialRev = game.revision;
+  game.toggleDraw();
+  walk(game, ['up', 5], ['left', 5]);
+  assert.ok(game.revision > initialRev);
+  assert.equal(game.groundRevision, initialGroundRev, 'drawing trail does not change SAFE cells');
+
+  game.abortTrail();
+  assert.equal(game.groundRevision, initialGroundRev, 'clearing trail back to SEA does not change SAFE cells');
+
+  advance(game, 1.1);
+  game.toggleDraw();
+  walk(game, ['up', 6], ['left', 6], ['down', 6]);
+  assert.equal(game.groundRevision, initialGroundRev + 1, 'capture changes SAFE cells');
+
+  const snapshot = JSON.parse(JSON.stringify(game.toJSON()));
+  const restored = Engine.fromJSON(snapshot);
+  assert.ok(restored);
+  assert.ok(restored.groundRevision > 1);
+});

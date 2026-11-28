@@ -127,11 +127,27 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true, reduce
     setItem: (key, value) => { if (storageFailure) throw new Error('quota'); data.set(key, value); }
   };
   const imageRequests = [];
-  const audioLog = { contexts: 0, oscillators: 0, clock: 0 };
+  const pendingImages = [];
+  const createdCanvases = [];
+  const paintLog = { groundPaints: 0 };
+  const origCreateElement = doc.createElement;
+  doc.createElement = tag => {
+    const el = origCreateElement(tag);
+    if (tag === 'canvas') {
+      createdCanvases.push(el);
+      if (createdCanvases.length === 1) {
+        el.getContext('2d').fillRect = (x, y, w, h) => {
+          if (x === 0 && y === 0 && w === 960 && h === 600) paintLog.groundPaints++;
+        };
+      }
+    }
+    return el;
+  };
+  const audioLog = { contexts: 0, oscillators: 0, resumes: 0, clock: 0, instance: null };
   Object.assign(win, { document: doc, localStorage: storage, innerWidth: 1280, innerHeight: 800,
     matchMedia: () => ({ matches: reducedMotion }), requestAnimationFrame: fn => { frames.push(fn); },
     console, TextEncoder, setTimeout, clearTimeout });
-  if (imageMode === 'load' || imageMode === 'error') {
+  if (imageMode === 'load' || imageMode === 'error' || imageMode === 'deferred') {
     win.Image = class FakeImage {
       constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; }
       set src(value) {
@@ -140,9 +156,21 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true, reduce
         if (imageMode === 'load') {
           this.complete = true; this.naturalWidth = 1200; this.naturalHeight = 750;
           if (typeof this.onload === 'function') this.onload();
-        } else {
+        } else if (imageMode === 'error') {
           this.complete = true;
           if (typeof this.onerror === 'function') this.onerror(new Error('load failed'));
+        } else {
+          pendingImages.push({
+            img: this,
+            load: () => {
+              this.complete = true; this.naturalWidth = 1200; this.naturalHeight = 750;
+              if (typeof this.onload === 'function') this.onload();
+            },
+            error: () => {
+              this.complete = true;
+              if (typeof this.onerror === 'function') this.onerror(new Error('load failed'));
+            }
+          });
         }
       }
       get src() { return this._src || ''; }
@@ -154,9 +182,9 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true, reduce
     };
   } else if (audioMode === 'mock') {
     win.AudioContext = class FakeAudioContext {
-      constructor() { audioLog.contexts++; this.state = 'running'; this.destination = {}; }
+      constructor() { audioLog.contexts++; audioLog.instance = this; this.state = 'running'; this.destination = {}; }
       get currentTime() { return audioLog.clock; }
-      resume() { this.state = 'running'; return Promise.resolve(); }
+      resume() { audioLog.resumes++; this.state = 'running'; return Promise.resolve(); }
       createGain() {
         return {
           gain: { value: 0.05, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} },
@@ -178,7 +206,7 @@ function boot({ progress, raw, storageFailure = false, fullscreen = true, reduce
   for (const name of ['engine.js', 'controls.js', 'progress.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, name), 'utf8'), context, { filename: name });
   let now = 1;
   const app = {
-    doc, win, data, context, imageRequests, audioLog, $: id => doc.getElementById(id),
+    doc, win, data, context, imageRequests, pendingImages, createdCanvases, paintLog, audioLog, $: id => doc.getElementById(id),
     saved: () => JSON.parse(data.get(STORAGE_KEY)),
     click: id => doc.getElementById(id).click(),
     key: (code, extra = {}) => doc.dispatch('keydown', { target: doc.activeElement, code,
@@ -632,4 +660,263 @@ test('shieldUsed blocks enemy collision without losing a life, clears HUD badge,
   assert.match(html, /얼음/);
   assert.match(html, /방패/);
   assert.match(html, /질주/);
+});
+
+test('holding Enter during winReveal skips reveal without activating overlay buttons via repeat or before keyup', () => {
+  const source = new Engine(); source.start();
+  for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+  source.toggleDraw(); for (let i = 0; i < 59; i++) source.move('up');
+  for (let i = 0; i < 24; i++) source.move('left');
+  source.toggleDraw(); for (let i = 0; i < 58; i++) source.move('down');
+
+  const app = boot({ progress: savedEngine(source), imageMode: 'load', reducedMotion: false });
+  app.click('overlay-action');
+  app.key('ArrowDown'); app.advance(150); app.release('ArrowDown');
+  assert.equal(app.saved().snapshot.state, 'won');
+  assert.equal(app.$('overlay').hidden, true);
+  assert.equal(app.doc.activeElement, app.$('game'));
+
+  // First Enter skips winReveal and focuses the result button.
+  const first = app.key('Enter');
+  assert.equal(first.defaultPrevented, true);
+  assert.equal(app.$('overlay').hidden, false);
+  assert.equal(app.doc.activeElement, app.$('overlay-action'));
+
+  // Held/repeated Enter before keyup is prevented so native button activation cannot skip ahead.
+  const repeated = app.key('Enter', { repeat: true });
+  assert.equal(repeated.defaultPrevented, true);
+  const beforeRelease = app.key('Enter', { repeat: false });
+  assert.equal(beforeRelease.defaultPrevented, true);
+  assert.equal(app.saved().snapshot.stageIndex, 0);
+  assert.equal(app.saved().snapshot.state, 'won');
+
+  // After keyup, a fresh Enter on the focused button is allowed to activate the next stage ready screen.
+  app.release('Enter');
+  const nextPress = app.key('Enter', { repeat: false });
+  assert.equal(nextPress.defaultPrevented, undefined);
+  app.doc.activeElement.click();
+  assert.equal(app.saved().snapshot.stageIndex, 1);
+  assert.equal(app.saved().snapshot.state, 'ready');
+  assert.equal(app.doc.activeElement, app.$('overlay-action'));
+
+  // Repeat Enter or Space on the ready overlay button is also prevented from auto-starting play.
+  assert.equal(app.key('Enter', { repeat: true }).defaultPrevented, true);
+  assert.equal(app.key('Space', { repeat: true }).defaultPrevented, true);
+  assert.equal(app.saved().snapshot.state, 'ready');
+});
+
+test('screen shake resets on pause and menu entry and never shakes when dt is 0', () => {
+  const app = boot({ progress: savedEngine(pendingTrail(3)), reducedMotion: false });
+  const mainCtx = app.$('game').getContext('2d');
+  let sawGround = false;
+  let shakeTranslates = 0;
+  mainCtx.drawImage = () => { sawGround = true; };
+  mainCtx.translate = () => { if (!sawGround) shakeTranslates++; };
+  const resetFrameProbe = () => { sawGround = false; shakeTranslates = 0; };
+
+  // Trigger a lifeLost shake while playing and verify it shakes when dt > 0.
+  app.click('overlay-action');
+  app.click('abort-touch');
+  resetFrameProbe();
+  for (let i = 0; i < 3; i++) { sawGround = false; app.advance(16); }
+  assert.ok(shakeTranslates > 0, 'shake should be active on playing frame with dt > 0');
+
+  // Pausing resets shake and produces zero shake offsets while paused (dt = 0) and after resuming.
+  app.key('KeyP');
+  resetFrameProbe();
+  for (let i = 0; i < 6; i++) { sawGround = false; app.advance(16); }
+  assert.equal(shakeTranslates, 0, 'no shake while paused');
+  app.key('KeyP');
+  resetFrameProbe();
+  for (let i = 0; i < 4; i++) { sawGround = false; app.advance(16); }
+  assert.equal(shakeTranslates, 0, 'shake remains cleared after resuming from pause');
+
+  // Opening menu/dialog also clears shake and never shakes while dt = 0.
+  app.advance(1100);
+  app.key('Space'); app.key('ArrowUp'); app.advance(120); app.release('ArrowUp');
+  app.click('abort-touch');
+  app.click('menu');
+  resetFrameProbe();
+  for (let i = 0; i < 6; i++) { sawGround = false; app.advance(16); }
+  assert.equal(shakeTranslates, 0, 'no shake while dialog is open');
+  app.click('dialog-close');
+  app.click('overlay-action');
+  resetFrameProbe();
+  for (let i = 0; i < 4; i++) { sawGround = false; app.advance(16); }
+  assert.equal(shakeTranslates, 0, 'shake remains cleared after closing menu');
+
+  // Explicit dt = 0 render (via resize) does not shake even when shakeTime > 0.
+  const fresh = boot({ progress: savedEngine(pendingTrail(3)), reducedMotion: false });
+  const freshCtx = fresh.$('game').getContext('2d');
+  let freshSawGround = false, freshShake = 0;
+  freshCtx.drawImage = () => { freshSawGround = true; };
+  freshCtx.translate = () => { if (!freshSawGround) freshShake++; };
+  fresh.click('overlay-action');
+  fresh.click('abort-touch');
+  freshSawGround = false; freshShake = 0;
+  fresh.win.dispatch('resize');
+  assert.equal(freshShake, 0, 'dt = 0 render must not apply random shake offset');
+});
+
+test('audio resumes from interrupted or suspended AudioContext on user input and swallows resume errors', async () => {
+  const app = boot({ audioMode: 'mock' });
+  app.click('overlay-action');
+  app.advance(250);
+  assert.ok(app.audioLog.oscillators > 0);
+
+  // Simulate iOS Safari moving AudioContext to 'interrupted' on background tab.
+  app.doc.hidden = true;
+  app.doc.dispatch('visibilitychange');
+  const ctx = app.audioLog.instance;
+  ctx.state = 'interrupted';
+  let resolveResume;
+  ctx.resume = () => {
+    app.audioLog.resumes++;
+    return new Promise(resolve => { resolveResume = () => { ctx.state = 'running'; resolve(); }; });
+  };
+  app.doc.hidden = false;
+  app.doc.dispatch('visibilitychange');
+
+  const countBeforeResume = app.audioLog.oscillators;
+  app.click('overlay-action');
+  assert.equal(app.audioLog.resumes, 1);
+  assert.equal(app.saved().snapshot.state, 'playing');
+  resolveResume();
+  await Promise.resolve();
+  await Promise.resolve();
+  app.advance(250);
+  assert.equal(ctx.state, 'running');
+  assert.ok(app.audioLog.oscillators > countBeforeResume, 'BGM scheduler resumes after interrupted context');
+
+  // Also test suspended state recovery on resume.
+  app.key('KeyP');
+  ctx.state = 'suspended';
+  ctx.resume = () => { app.audioLog.resumes++; ctx.state = 'running'; return Promise.resolve(); };
+  const countBeforeSuspended = app.audioLog.oscillators;
+  app.click('overlay-action');
+  await Promise.resolve();
+  app.advance(250);
+  assert.equal(app.audioLog.resumes, 2);
+  assert.ok(app.audioLog.oscillators > countBeforeSuspended, 'BGM scheduler resumes after suspended context');
+
+  // Synchronous throw and rejected promise from resume() are swallowed without blocking play.
+  app.key('KeyP');
+  ctx.state = 'interrupted';
+  ctx.resume = () => { throw new Error('audio blocked'); };
+  app.click('overlay-action');
+  assert.equal(app.saved().snapshot.state, 'playing');
+
+  app.key('KeyP');
+  ctx.state = 'suspended';
+  ctx.resume = () => Promise.reject(new Error('resume denied'));
+  app.click('overlay-action');
+  await Promise.resolve();
+  assert.equal(app.saved().snapshot.state, 'playing');
+});
+
+test('ground cache skips repaints on trail moves and loss, but repaints on art load, capture, stage change, and restore', () => {
+  const app = boot({ imageMode: 'deferred', reducedMotion: true });
+  assert.ok(app.paintLog.groundPaints >= 1, 'initial render paints ground');
+
+  app.click('overlay-action');
+  const paintsBeforeTrail = app.paintLog.groundPaints;
+  app.key('Space');
+  app.key('ArrowUp');
+  app.advance(350);
+  app.release('ArrowUp');
+  app.key('KeyP');
+  assert.ok(app.saved().snapshot.trail.length >= 4, 'trail grew multiple cells');
+  assert.equal(app.paintLog.groundPaints, paintsBeforeTrail, 'drawing trail cells must not repaint ground');
+  app.key('KeyP');
+
+  // Clearing a trail on life loss returns cells to SEA without changing SAFE cells.
+  app.click('abort-touch');
+  app.advance(50);
+  assert.equal(app.saved().snapshot.trail.length, 0);
+  assert.equal(app.paintLog.groundPaints, paintsBeforeTrail, 'trail loss must not repaint ground');
+
+  // Completing async stage artwork load repaints ground once.
+  assert.equal(app.pendingImages.length, 1);
+  app.pendingImages[0].load();
+  app.advance(34);
+  assert.equal(app.paintLog.groundPaints, paintsBeforeTrail + 1, 'artwork load repaints ground');
+
+  // Capturing land updates SAFE cells and repaints ground.
+  const capSource = new Engine(); capSource.start(); capSource.toggleDraw();
+  for (let i = 0; i < 10; i++) capSource.move('up');
+  for (let i = 0; i < 20; i++) capSource.move('left');
+  for (let i = 0; i < 9; i++) capSource.move('down');
+  const capApp = boot({ progress: savedEngine(capSource), imageMode: 'load', reducedMotion: true });
+  assert.ok(capApp.paintLog.groundPaints >= 1, 'restored snapshot paints ground');
+  capApp.click('overlay-action');
+  const paintsBeforeCapture = capApp.paintLog.groundPaints;
+  capApp.key('ArrowDown'); capApp.advance(150); capApp.release('ArrowDown');
+  assert.ok(capApp.saved().snapshot.captures >= 1);
+  assert.ok(capApp.paintLog.groundPaints > paintsBeforeCapture, 'capture repaints ground');
+
+  // Starting a fresh stage repaints ground.
+  const paintsBeforeReset = capApp.paintLog.groundPaints;
+  capApp.click('menu');
+  capApp.$('dialog-body').querySelectorAll('.stage-card')[0].click();
+  capApp.click('dialog-confirm');
+  capApp.advance(34);
+  assert.ok(capApp.paintLog.groundPaints > paintsBeforeReset, 'stage change repaints ground');
+});
+
+test('win reveal without stage art keeps fallback cell display and draws only the expanding glow ring', () => {
+  const makeNearlyWon = () => {
+    const source = new Engine(); source.start();
+    for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
+    source.toggleDraw(); for (let i = 0; i < 59; i++) source.move('up');
+    for (let i = 0; i < 24; i++) source.move('left');
+    source.toggleDraw(); for (let i = 0; i < 58; i++) source.move('down');
+    return source;
+  };
+
+  const fallbackApp = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'error', reducedMotion: false });
+  const ctx = fallbackApp.$('game').getContext('2d');
+  const winFills = [];
+  let clipCalls = 0, ringStrokes = 0;
+  ctx.fillRect = (x, y, w, h) => { winFills.push({ fillStyle: ctx.fillStyle, x, y, w, h }); };
+  ctx.clip = () => { clipCalls++; };
+  ctx.stroke = () => { if (ctx.strokeStyle === '#c8fff0') ringStrokes++; };
+
+  fallbackApp.click('overlay-action');
+  fallbackApp.key('ArrowDown'); fallbackApp.advance(150); fallbackApp.release('ArrowDown');
+  assert.equal(fallbackApp.saved().snapshot.state, 'won');
+  assert.equal(fallbackApp.$('overlay').hidden, true);
+  winFills.length = 0; clipCalls = 0; ringStrokes = 0;
+
+  fallbackApp.advance(500);
+  assert.equal(winFills.some(f => f.fillStyle === '#256b64' || (f.x === 10 && f.y === 10 && f.w === 940 && f.h === 580)), false, 'must not cover fallback board with solid mint fill');
+  assert.equal(clipCalls, 0, 'no clipped art overlay when art is unavailable');
+  assert.ok(ringStrokes > 0, 'expanding glow ring outline still draws');
+  fallbackApp.advance(1100);
+  assert.equal(fallbackApp.$('overlay').hidden, false);
+
+  // With art loaded, win reveal still clips and draws the stage art.
+  const artApp = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'load', reducedMotion: false });
+  const artCtx = artApp.$('game').getContext('2d');
+  let artClips = 0;
+  artCtx.clip = () => { artClips++; };
+  artApp.click('overlay-action');
+  artApp.key('ArrowDown'); artApp.advance(150); artApp.release('ArrowDown');
+  artClips = 0;
+  artApp.advance(300);
+  assert.ok(artClips > 0, 'art win reveal clips expanding stage artwork');
+});
+
+test('effect HUD reserves fixed height on narrow portrait layouts and prevents wrapping shifts', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  assert.match(css, /\.hud\{flex-wrap:nowrap;row-gap:6px\}/);
+  assert.match(css, /@media\(max-width:720px\)\{\.hud\{display:grid;[^}]*grid-template-rows:auto 22px[^}]*\}[^@]*\.hud-effects\{[^}]*grid-row:2[^}]*flex-wrap:nowrap[^}]*height:22px;min-height:22px\}/);
+  assert.match(css, /@media\(orientation:portrait\) and \(max-width:500px\) and \(max-height:740px\)\{\.hud\{grid-template-rows:auto 20px;row-gap:4px\}\.hud-effects\{height:20px;min-height:20px\}/);
+  assert.match(css, /@media\(orientation:landscape\) and \(max-height:540px\) and \(max-width:1100px\)\{\.hud\{display:flex;grid-column:1\/-1;flex-wrap:nowrap/);
+
+  const source = new Engine(); source.start();
+  const app = boot({ progress: savedEngine(source) });
+  assert.equal(app.$('hud-effects').hidden, true);
+  source.effects.freeze = 2;
+  const active = boot({ progress: savedEngine(source) });
+  assert.equal(active.$('hud-effects').hidden, false);
 });

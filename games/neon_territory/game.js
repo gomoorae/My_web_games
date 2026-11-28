@@ -40,10 +40,10 @@
   const store = window.NeonProgress.createStore(storage);
   let progress=store.load(), engine=Engine.fromJSON(progress.snapshot) || new Engine();
   let restored=!!progress.snapshot && engine.state!=='ready';
-  let controls, last=0, accumulator=0, lastHUD=0, lastSave=0, lastRevision=-1;
+  let controls, last=0, accumulator=0, lastHUD=0, lastSave=0, lastGroundEngine=null, lastGroundKey='';
   let particles=[], floatingTexts=[], captureGlow=0, toastTime=0, flash=0, flashColor='255,70,110', uiState='';
   let shakeTime=0, shakeDuration=0, shakeStrength=0;
-  let activeReveal=null, winReveal=null, lastCapturePos=null;
+  let activeReveal=null, winReveal=null, lastCapturePos=null, skipRevealKey=null;
   let audioContext=null, audioUnlocked=false, musicPlaying=false, musicGain=null, musicStep=0, musicNextTime=0;
   let dialogReturn=null, confirmAction=null, saveAvailable=true, displayScale=1;
   let lastStatus='';
@@ -56,6 +56,16 @@
   function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
   function midiToHz(note) { return 440 * Math.pow(2, (note - 69) / 12); }
   function stageImagePath(index) { return `assets/stages/stage${String(index + 1).padStart(2, '0')}.jpg`; }
+  function groundKey() {
+    const art = stageArt[engine.stageIndex];
+    const artState = art && art.ready && art.canvas ? 1 : 0;
+    const rev = engine.groundRevision ?? `${engine.captures}:${engine.percent}`;
+    return `${engine.stageIndex}|${rev}|${artState}|${activeReveal ? 1 : 0}`;
+  }
+  function invalidateGround() { lastGroundKey = ''; }
+  function isOverlayButton(target) {
+    return Boolean(target && $('overlay').contains(target) && (target.tagName === 'BUTTON' || target.closest?.('button')));
+  }
   function focusGame() { canvas.focus({preventScroll:true}); }
   function resetClock() { last=0; accumulator=0; controls?.clear(); }
   function save() {
@@ -89,7 +99,6 @@
     const onError = () => {
       if (settled) return;
       settled = true; entry.status = 'error'; entry.ready = false; entry.canvas = null;
-      if (engine.stageIndex === index) lastRevision = -1;
     };
     const onLoad = img => {
       if (settled) return;
@@ -101,7 +110,7 @@
         entry.canvas = off; entry.ready = true; entry.status = 'ready';
         if (engine.stageIndex === index) {
           if (activeReveal) buildRevealCanvas(activeReveal);
-          lastRevision = -1;
+          invalidateGround();
         }
       } catch (_) {
         entry.status = 'error'; entry.ready = false; entry.canvas = null;
@@ -225,9 +234,13 @@
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return;
       if (!audioContext) audioContext = new AudioCtor();
-      if (audioContext.state === 'suspended' && typeof audioContext.resume === 'function') {
+      if (audioContext.state !== 'running' && typeof audioContext.resume === 'function') {
         const resumed = audioContext.resume();
-        if (resumed && typeof resumed.then === 'function') resumed.then(() => syncMusic()).catch(() => {});
+        if (resumed && typeof resumed.then === 'function') {
+          resumed.then(() => { try { tickMusic(); } catch (_) {} }, () => {});
+        } else {
+          tickMusic();
+        }
       } else {
         syncMusic();
       }
@@ -274,6 +287,11 @@
       shakeDuration = duration;
       shakeTime = duration;
     }
+  }
+  function clearShake() {
+    shakeTime = 0;
+    shakeDuration = 0;
+    shakeStrength = 0;
   }
   function spawnFloatingScore(points, pos, large=false) {
     if (!Number.isFinite(points) || points <= 0) return;
@@ -337,7 +355,7 @@
   function startCaptureReveal(event, pos) {
     if (reduced.matches || !event.cells || !event.cells.length) {
       activeReveal = null;
-      lastRevision = -1;
+      invalidateGround();
       return;
     }
     const ox = (pos.x + 0.5) * S, oy = (pos.y + 0.5) * S;
@@ -358,11 +376,11 @@
       duration: CAPTURE_REVEAL_TIME
     };
     buildRevealCanvas(activeReveal);
-    lastRevision = -1;
+    invalidateGround();
   }
   function startWinReveal() {
     activeReveal = null;
-    lastRevision = -1;
+    invalidateGround();
     if (reduced.matches) { winReveal = null; return; }
     const pos = lastCapturePos || engine.player;
     const ox = (pos.x + 0.5) * S, oy = (pos.y + 0.5) * S;
@@ -404,7 +422,7 @@
         syncEffectsHUD();lastHUD=0;save();
       }
       if(event.type==='shieldUsed'){
-        if (activeReveal) { activeReveal = null; lastRevision = -1; }
+        if (activeReveal) { activeReveal = null; invalidateGround(); }
         flash=reduced.matches?0:.38;flashColor='114,251,214';controls.clear();
         triggerShake(4, 0.22);
         message('방패가 막았어! 기회는 그대로야.');
@@ -413,7 +431,7 @@
         syncEffectsHUD();lastHUD=0;save();
       }
       if(event.type==='lifeLost'){
-        if (activeReveal) { activeReveal = null; lastRevision = -1; }
+        if (activeReveal) { activeReveal = null; invalidateGround(); }
         flash=reduced.matches?0:.35;flashColor='255,70,110';captureGlow=0;controls.clear();
         triggerShake(11, 0.36);
         message(event.reason||'기회가 하나 줄었어. 안전 영역에서 다시 출발해.');
@@ -505,8 +523,8 @@
   }
   function startStage(index,showIntro=false) {
     engine=new Engine({stageIndex:index});restored=false;particles=[];floatingTexts=[];captureGlow=0;toastTime=0;flash=0;
-    shakeTime=0;shakeStrength=0;activeReveal=null;winReveal=null;lastCapturePos=null;musicStep=0;
-    $('capture-toast').hidden=true;lastRevision=-1;ensureStageArt(index);resetClock();if(!showIntro)engine.start();
+    clearShake();activeReveal=null;winReveal=null;lastCapturePos=null;skipRevealKey=null;musicStep=0;
+    $('capture-toast').hidden=true;invalidateGround();ensureStageArt(index);resetClock();if(!showIntro)engine.start();
     message(`${engine.stage.title} · 선 긋기를 켠 뒤 빈 땅을 둘러싸고 안전 영역으로 돌아와.`);
     save();syncUI(true);if(showIntro)$('overlay-action').focus({preventScroll:true});else focusGame();
   }
@@ -521,6 +539,7 @@
     save();syncUI(true);focusGame();
   }
   function pauseGame() {
+    clearShake();
     if(engine.state==='playing'){engine.pause();resetClock();stopMusic();save();syncUI(true);}
     else stopMusic();
   }
@@ -550,7 +569,7 @@
   }
   function openDialog(title,copy,options={}) {
     if ($('dialog').hidden) dialogReturn=document.activeElement;
-    pauseGame();controls.setEnabled(false);
+    skipRevealKey=null;clearShake();pauseGame();controls.setEnabled(false);
     dialogCard?.classList.toggle('dialog-wide',Boolean(options.wide));
     $('dialog-title').textContent=title;$('dialog-copy').textContent=copy;
     $('dialog-body').replaceChildren();$('dialog-confirm').hidden=true;confirmAction=null;
@@ -821,7 +840,7 @@
       if(!isRevealedSafe(cell-1)){g.moveTo(x*S,y*S);g.lineTo(x*S,(y+1)*S);}
       if(!isRevealedSafe(cell+W)){g.moveTo(x*S,(y+1)*S);g.lineTo((x+1)*S,(y+1)*S);}
       if(!isRevealedSafe(cell-W)){g.moveTo(x*S,y*S);g.lineTo((x+1)*S,y*S);}
-    }g.stroke();lastRevision=engine.revision;
+    }g.stroke();lastGroundEngine=engine;lastGroundKey=groundKey();
   }
   function drawItem(item) {
     const x = (item.x + 0.5) * S;
@@ -930,13 +949,13 @@
     ctx.restore();
   }
   function render(dt) {
-    if(lastRevision!==engine.revision)paintGround();
+    if(lastGroundEngine!==engine||lastGroundKey!==groundKey())paintGround();
     const art = ensureStageArt(engine.stageIndex);
     const hasArt = Boolean(art && art.ready && art.canvas);
     const wonState = engine.state === 'won' || engine.state === 'complete';
 
     let shaking = false;
-    if (shakeTime > 0 && !reduced.matches) {
+    if (dt > 0 && shakeTime > 0 && !reduced.matches) {
       const amp = shakeStrength * (shakeTime / Math.max(0.01, shakeDuration));
       const sx = (Math.random() * 2 - 1) * amp;
       const sy = (Math.random() * 2 - 1) * amp;
@@ -955,17 +974,14 @@
       const sweep = Math.min(1, winReveal.elapsed / 1.15);
       const eased = 1 - Math.pow(1 - sweep, 2.2);
       const radius = winReveal.maxRadius * eased;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(winReveal.ox, winReveal.oy, radius, 0, Math.PI * 2);
-      ctx.clip();
       if (hasArt) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(winReveal.ox, winReveal.oy, radius, 0, Math.PI * 2);
+        ctx.clip();
         ctx.drawImage(art.canvas, 0, 0);
-      } else {
-        ctx.fillStyle = '#256b64';
-        ctx.fillRect(S, S, CW - S * 2, CH - S * 2);
+        ctx.restore();
       }
-      ctx.restore();
       if (sweep < 1) {
         ctx.save();
         ctx.strokeStyle = '#c8fff0';
@@ -1102,7 +1118,7 @@
   }
   function resize() {
     displayScale=CW/Math.max(1,canvas.getBoundingClientRect().width);
-    lastRevision=-1;resetClock();render(0);
+    resetClock();render(0);
     $('fullscreen').textContent=document.fullscreenElement||document.body.classList.contains('focus-mode')?'화면 복원':'화면 확대';
   }
   controls=window.NeonControls.createControls({
@@ -1126,6 +1142,16 @@
   $('dialog-confirm').addEventListener('click',()=>{const action=confirmAction;closeDialog();if(action)action();});
   $('dialog').addEventListener('click',event=>{if(event.target===$('dialog'))closeDialog();});
   document.addEventListener('keydown',event=>{
+    const isEnter=event.code==='Enter'||event.code==='NumpadEnter'||event.key==='Enter';
+    const isSpace=event.code==='Space'||event.key===' ';
+    if(skipRevealKey&&(event.code===skipRevealKey||event.key===skipRevealKey)){
+      event.preventDefault();
+      return;
+    }
+    if(event.repeat&&(isEnter||isSpace)&&isOverlayButton(event.target)){
+      event.preventDefault();
+      return;
+    }
     if(!$('dialog').hidden){
       if(event.key==='Escape'){event.preventDefault();closeDialog();}
       if(event.key==='Tab'){
@@ -1135,13 +1161,20 @@
         else if(!event.shiftKey&&document.activeElement===end){event.preventDefault();first?.focus();}
       }return;
     }
-    if(event.code==='Enter'&&!event.repeat&&event.target.tagName!=='BUTTON'&&engine.state!=='playing'){
+    if(isEnter&&!event.repeat&&event.target.tagName!=='BUTTON'&&engine.state!=='playing'){
       event.preventDefault();
-      if(winReveal){finishWinReveal();return;}
+      if(winReveal){skipRevealKey=event.code||event.key;finishWinReveal();return;}
       activate();
     }
   });
-  window.addEventListener('blur',pauseGame);
+  document.addEventListener('keyup',event=>{
+    if(!skipRevealKey)return;
+    if(event.code===skipRevealKey||event.key===skipRevealKey){
+      if(isOverlayButton(event.target))event.preventDefault();
+      skipRevealKey=null;
+    }
+  });
+  window.addEventListener('blur',()=>{skipRevealKey=null;pauseGame();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseGame();save();}else syncMusic();});
   window.addEventListener('pagehide',()=>{pauseGame();save();});
   window.addEventListener('orientationchange',()=>{pauseGame();resize();});
