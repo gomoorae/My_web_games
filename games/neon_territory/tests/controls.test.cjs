@@ -1,7 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createControls, directionFromSwipe, SWIPE_THRESHOLD } = require('../controls.js');
+const controlsModule = require('../controls.js');
+const { createControls, directionFromSwipe, SWIPE_THRESHOLD } = controlsModule;
 
 class Target {
   constructor() { this.listeners = new Map(); }
@@ -92,6 +93,8 @@ function setup() {
 
 test('directionFromSwipe enforces threshold, chooses dominant axis, and rejects invalid inputs', () => {
   assert.equal(SWIPE_THRESHOLD, 18);
+  assert.equal(controlsModule.TAP_MAX_DIST, undefined);
+  assert.equal(controlsModule.TAP_MAX_MS, undefined);
   assert.equal(directionFromSwipe(0, 0), null);
   assert.equal(directionFromSwipe(17.9, 0), null);
   assert.equal(directionFromSwipe(0, -17.9), null);
@@ -110,46 +113,72 @@ test('directionFromSwipe enforces threshold, chooses dominant axis, and rejects 
   assert.equal(directionFromSwipe(30, 0, 0), null);
 });
 
-test('swipe latches direction and stays active after lifting the finger on both pad and canvas', () => {
+test('drag moves only while held on both pad and canvas and stops immediately on release', () => {
   const s = setup();
-  // Below threshold does not latch.
+  // Below threshold does not start movement.
   s.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: s.now() });
   assert.equal(s.pad.capture, 1);
   assert.equal(s.focusCount(), 1);
   s.doc.dispatch('pointermove', { pointerId: 1, clientX: 62, clientY: 54, timeStamp: s.now() + 20 });
   assert.equal(s.controls.getDirection(), null);
   assert.equal(s.controls.getInputMode(), 'keyboard');
+  assert.equal(s.pad.classList.contains('active'), false);
 
-  // Crossing threshold latches and switches to touch mode.
+  // Crossing threshold activates direction, switches to touch mode, and lights up pad indicator.
   s.doc.dispatch('pointermove', { pointerId: 1, clientX: 72, clientY: 54, timeStamp: s.now() + 40 });
   assert.equal(s.controls.getDirection(), 'right');
   assert.equal(s.controls.getInputMode(), 'touch');
   assert.equal(s.indicator('right').active, true);
   assert.equal(s.pad.dataset.dir, 'right');
-  assert.equal(s.pad.classList.contains('latched'), true);
+  assert.equal(s.pad.classList.contains('active'), true);
 
-  // Lifting finger releases pointer capture but keeps latched direction.
-  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 72, clientY: 54, timeStamp: s.now() + 60 });
-  assert.equal(s.pad.capture, null);
+  // Holding finger stationary keeps current direction active.
+  s.advanceTime(500);
   assert.equal(s.controls.getDirection(), 'right');
   assert.equal(s.indicator('right').active, true);
 
-  // Canvas swipe (including pen and primary mouse) also latches and persists after lift.
-  s.swipe(s.canvas, 100, 100, 100, 75, { id: 2, pointerType: 'pen' });
-  assert.equal(s.controls.getDirection(), 'up');
-  assert.equal(s.canvas.capture, null);
-  s.swipe(s.canvas, 100, 100, 75, 100, { id: 3, pointerType: 'mouse', button: 0 });
-  assert.equal(s.controls.getDirection(), 'left');
+  // Lifting finger releases pointer capture and stops movement immediately.
+  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 72, clientY: 54, timeStamp: s.now() });
+  assert.equal(s.pad.capture, null);
+  assert.equal(s.controls.getDirection(), null);
+  assert.equal(s.controls.getInputMode(), 'touch');
+  assert.ok(s.indicators.every(b => !b.active));
+  assert.equal(s.pad.dataset.dir, '');
+  assert.equal(s.pad.classList.contains('active'), false);
 
-  // Secondary mouse button is ignored.
-  s.swipe(s.canvas, 100, 100, 140, 100, { id: 4, pointerType: 'mouse', button: 2 });
+  // Canvas drag (including pen and primary mouse) moves while held and stops immediately on lift.
+  s.swipe(s.canvas, 100, 100, 100, 75, { id: 2, pointerType: 'pen', lift: false });
+  assert.equal(s.controls.getDirection(), 'up');
+  assert.equal(s.canvas.capture, 2);
+  s.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'pen', clientX: 100, clientY: 75, timeStamp: s.now() });
+  assert.equal(s.canvas.capture, null);
+  assert.equal(s.controls.getDirection(), null);
+
+  s.swipe(s.canvas, 100, 100, 75, 100, { id: 3, pointerType: 'mouse', button: 0, lift: false });
   assert.equal(s.controls.getDirection(), 'left');
+  s.doc.dispatch('pointerup', { pointerId: 3, pointerType: 'mouse', clientX: 75, clientY: 100, timeStamp: s.now() });
+  assert.equal(s.controls.getDirection(), null);
+
+  // Secondary mouse button is ignored even while held.
+  s.swipe(s.canvas, 100, 100, 140, 100, { id: 4, pointerType: 'mouse', button: 2, lift: false });
+  assert.equal(s.controls.getDirection(), null);
+
+  // Pointerdown + pointerup without pointermove never emits a direction.
+  const changesBefore = s.callbacks.changes.length;
+  s.pad.dispatch('pointerdown', { pointerId: 5, clientX: 50, clientY: 50, timeStamp: s.now() });
+  s.doc.dispatch('pointerup', { pointerId: 5, clientX: 90, clientY: 50, timeStamp: s.now() + 20 });
+  assert.equal(s.controls.getDirection(), null);
+  assert.equal(s.callbacks.changes.length, changesBefore);
 });
 
-test('continuous drag without lifting resets anchor and changes direction every 18px', () => {
+test('continuous drag without lifting keeps direction when still, resets anchor on turns, and stops on lift', () => {
   const s = setup();
   s.pad.dispatch('pointerdown', { pointerId: 1, clientX: 50, clientY: 50, timeStamp: s.now() });
   s.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 50, timeStamp: s.now() + 20 });
+  assert.equal(s.controls.getDirection(), 'right');
+
+  // Holding still without further move events keeps moving right.
+  s.advanceTime(300);
   assert.equal(s.controls.getDirection(), 'right');
 
   // Continue dragging far right: anchor advances along with the finger.
@@ -165,99 +194,123 @@ test('continuous drag without lifting resets anchor and changes direction every 
   assert.equal(s.controls.getDirection(), 'up');
   assert.equal(s.indicator('up').active, true);
   assert.equal(s.indicator('right').active, false);
+  assert.equal(s.pad.dataset.dir, 'up');
 
-  // Another turn left without lifting, then release keeps left.
+  // Another turn left without lifting, then release stops immediately.
   s.doc.dispatch('pointermove', { pointerId: 1, clientX: 128, clientY: 30, timeStamp: s.now() + 80 });
   assert.equal(s.controls.getDirection(), 'left');
+  assert.equal(s.indicator('left').active, true);
   s.doc.dispatch('pointerup', { pointerId: 1, clientX: 128, clientY: 30, timeStamp: s.now() + 100 });
-  assert.equal(s.controls.getDirection(), 'left');
-});
-
-test('short tap stops latched direction while slow press or >=10px jitter does not', () => {
-  const s = setup();
-  s.swipe(s.pad, 50, 50, 80, 50);
-  assert.equal(s.controls.getDirection(), 'right');
-
-  // Short tap (< 10px, < 250ms) stops movement.
-  const t0 = s.now();
-  s.pad.dispatch('pointerdown', { pointerId: 2, clientX: 60, clientY: 60, timeStamp: t0 });
-  s.doc.dispatch('pointermove', { pointerId: 2, clientX: 64, clientY: 62, timeStamp: t0 + 40 });
-  s.doc.dispatch('pointerup', { pointerId: 2, clientX: 64, clientY: 62, timeStamp: t0 + 120 });
   assert.equal(s.controls.getDirection(), null);
   assert.ok(s.indicators.every(b => !b.active));
   assert.equal(s.pad.dataset.dir, '');
-
-  // Long press (>= 250ms) does not stop latch.
-  s.swipe(s.pad, 50, 50, 50, 20);
-  assert.equal(s.controls.getDirection(), 'up');
-  const t1 = s.now();
-  s.pad.dispatch('pointerdown', { pointerId: 3, clientX: 60, clientY: 60, timeStamp: t1 });
-  s.doc.dispatch('pointerup', { pointerId: 3, clientX: 60, clientY: 60, timeStamp: t1 + 250 });
-  assert.equal(s.controls.getDirection(), 'up');
-
-  // Movement >= 10px (even if returning to origin) is not a tap.
-  const t2 = s.now();
-  s.pad.dispatch('pointerdown', { pointerId: 4, clientX: 60, clientY: 60, timeStamp: t2 });
-  s.doc.dispatch('pointermove', { pointerId: 4, clientX: 73, clientY: 60, timeStamp: t2 + 40 });
-  s.doc.dispatch('pointerup', { pointerId: 4, clientX: 60, clientY: 60, timeStamp: t2 + 90 });
-  assert.equal(s.controls.getDirection(), 'up');
-
-  // Short tap on canvas also stops latch.
-  const t3 = s.now();
-  s.canvas.dispatch('pointerdown', { pointerId: 5, clientX: 200, clientY: 200, timeStamp: t3 });
-  s.doc.dispatch('pointerup', { pointerId: 5, clientX: 202, clientY: 201, timeStamp: t3 + 80 });
-  assert.equal(s.controls.getDirection(), null);
+  assert.equal(s.pad.classList.contains('active'), false);
 });
 
-test('a second finger cannot steal, alter, or tap-stop movement owned by the first', () => {
+test('pad arrow indicators only show held touch direction and stay off for keyboard or idle touch', () => {
+  const s = setup();
+  // Small touch jitter below 18px never activates pad indicators.
+  s.pad.dispatch('pointerdown', { pointerId: 1, clientX: 60, clientY: 60, timeStamp: s.now() });
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 70, clientY: 65, timeStamp: s.now() + 40 });
+  assert.equal(s.controls.getDirection(), null);
+  assert.ok(s.indicators.every(b => !b.active));
+  assert.ok(!s.pad.dataset.dir);
+  assert.equal(s.pad.classList.contains('active'), false);
+  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 70, clientY: 65, timeStamp: s.now() + 80 });
+  assert.equal(s.pad.dataset.dir, '');
+
+  // Keyboard movement does not light up pad arrow indicators.
+  s.key('ArrowUp');
+  assert.equal(s.controls.getDirection(), 'up');
+  assert.ok(s.indicators.every(b => !b.active));
+  assert.equal(s.pad.dataset.dir, '');
+  assert.equal(s.pad.classList.contains('active'), false);
+  s.up('ArrowUp');
+
+  // Holding touch direction lights only that arrow and clears immediately on lift.
+  s.swipe(s.pad, 60, 60, 60, 90, { id: 2, lift: false });
+  assert.equal(s.controls.getDirection(), 'down');
+  assert.equal(s.indicator('down').active, true);
+  assert.equal(s.indicators.filter(b => b.active).length, 1);
+  assert.equal(s.pad.dataset.dir, 'down');
+  assert.equal(s.pad.classList.contains('active'), true);
+  s.doc.dispatch('pointerup', { pointerId: 2, clientX: 60, clientY: 90, timeStamp: s.now() });
+  assert.equal(s.controls.getDirection(), null);
+  assert.ok(s.indicators.every(b => !b.active));
+  assert.equal(s.pad.dataset.dir, '');
+  assert.equal(s.pad.classList.contains('active'), false);
+});
+
+test('a second finger is ignored while the first finger is held', () => {
   const s = setup();
   s.swipe(s.pad, 80, 80, 50, 80, { id: 9, lift: false });
   assert.equal(s.controls.getDirection(), 'left');
   s.swipe(s.pad, 20, 20, 60, 20, { id: 10, lift: true });
   assert.equal(s.controls.getDirection(), 'left');
-  // A quick tap with finger 10 while finger 9 is held must not cancel latch.
-  const t = s.now();
-  s.canvas.dispatch('pointerdown', { pointerId: 10, clientX: 120, clientY: 120, timeStamp: t });
-  s.doc.dispatch('pointerup', { pointerId: 10, clientX: 120, clientY: 120, timeStamp: t + 40 });
+  // Touching, dragging, cancelling, or lifting a second finger on canvas must not disturb finger 9.
+  s.swipe(s.canvas, 120, 120, 120, 160, { id: 11, lift: false });
+  s.doc.dispatch('pointercancel', { pointerId: 11 });
   assert.equal(s.controls.getDirection(), 'left');
+  assert.equal(s.pad.capture, 9);
 
-  s.doc.dispatch('pointerup', { pointerId: 9, clientX: 50, clientY: 80, timeStamp: t + 80 });
-  assert.equal(s.controls.getDirection(), 'left');
-  s.swipe(s.pad, 20, 20, 60, 20, { id: 10, lift: true });
+  // Lifting the first finger stops immediately; then a new touch can take over.
+  s.doc.dispatch('pointerup', { pointerId: 9, clientX: 50, clientY: 80, timeStamp: s.now() });
+  assert.equal(s.controls.getDirection(), null);
+  s.swipe(s.pad, 20, 20, 60, 20, { id: 10, lift: false });
   assert.equal(s.controls.getDirection(), 'right');
+  s.doc.dispatch('pointerup', { pointerId: 10, clientX: 60, clientY: 20, timeStamp: s.now() });
+  assert.equal(s.controls.getDirection(), null);
 });
 
-test('clearLatch, clear, cancel, lost capture, window lifecycle, and non-playing state release latch', () => {
-  for (const action of ['clearLatch', 'clear', 'cancel', 'lost', 'blur', 'resize', 'orientation', 'hidden', 'paused']) {
+test('clearTouchDirection, clear, pointerup, cancel, lost capture, window lifecycle, and non-playing state stop movement', () => {
+  for (const action of ['clearTouchDirection', 'clear', 'up', 'cancel', 'lost', 'blur', 'orientation', 'hidden', 'paused']) {
     const s = setup();
-    const keepHeld = action === 'cancel' || action === 'lost';
-    s.swipe(s.pad, 50, 80, 50, 50, { lift: !keepHeld });
+    s.swipe(s.pad, 50, 80, 50, 50, { lift: false });
     assert.equal(s.controls.getDirection(), 'up', action);
-    if (action === 'clearLatch') s.controls.clearLatch();
+    if (action === 'clearTouchDirection') s.controls.clearTouchDirection();
     if (action === 'clear') s.controls.clear();
+    if (action === 'up') s.doc.dispatch('pointerup', { pointerId: 1, clientX: 50, clientY: 50 });
     if (action === 'cancel') s.doc.dispatch('pointercancel', { pointerId: 1 });
     if (action === 'lost') s.pad.dispatch('lostpointercapture', { pointerId: 1 });
     if (action === 'blur') s.win.dispatch('blur');
-    if (action === 'resize') s.win.dispatch('resize');
     if (action === 'orientation') s.win.dispatch('orientationchange');
     if (action === 'hidden') { s.doc.hidden = true; s.doc.dispatch('visibilitychange'); }
     if (action === 'paused') s.setState('paused');
     assert.equal(s.controls.getDirection(), null, action);
-    if (action !== 'paused') assert.ok(s.indicators.every(b => !b.active), action);
+    if (action !== 'paused') {
+      assert.ok(s.indicators.every(b => !b.active), action);
+      assert.equal(s.pad.classList.contains('active'), false, action);
+    }
   }
 
-  // clearLatch preserves held keyboard keys and allows a held finger to swipe again cleanly.
+  // A plain resize (mobile address bar sliding during a drag) must not interrupt a held finger.
+  {
+    const r = setup();
+    r.swipe(r.pad, 50, 80, 50, 50, { lift: false });
+    r.win.dispatch('resize');
+    assert.equal(r.controls.getDirection(), 'up', 'resize keeps the held direction');
+  }
+
+  // clearTouchDirection stops a held finger and requires a fresh >=18px drag from current position.
   const s = setup();
   s.swipe(s.pad, 50, 50, 80, 50, { lift: false });
   assert.equal(s.controls.getDirection(), 'right');
-  s.controls.clearLatch();
+  s.controls.clearTouchDirection();
   assert.equal(s.controls.getDirection(), null);
-  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 80, clientY: 25, timeStamp: s.now() + 30 });
+  assert.equal(s.pad.classList.contains('active'), false);
+  // Moving less than 18px after clearTouchDirection stays stopped.
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 80, clientY: 38, timeStamp: s.now() + 20 });
+  assert.equal(s.controls.getDirection(), null);
+  // Pushing >= 18px from the reset anchor starts moving again without lifting.
+  s.doc.dispatch('pointermove', { pointerId: 1, clientX: 80, clientY: 25, timeStamp: s.now() + 40 });
   assert.equal(s.controls.getDirection(), 'up');
-  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 80, clientY: 25, timeStamp: s.now() + 50 });
+  assert.equal(s.indicator('up').active, true);
+  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 80, clientY: 25, timeStamp: s.now() + 60 });
+  assert.equal(s.controls.getDirection(), null);
 
+  // clearTouchDirection preserves held keyboard keys.
   s.key('ArrowLeft');
-  s.controls.clearLatch();
+  s.controls.clearTouchDirection();
   assert.equal(s.controls.getDirection(), 'left');
 });
 
@@ -277,28 +330,35 @@ test('most recently pressed direction wins; release restores the previous held k
   assert.equal(s.controls.getDirection(), null);
 });
 
-test('keyboard input takes priority over swipe latch and resets input mode cleanly', () => {
+test('keyboard input takes priority over held touch drag and resets input mode cleanly', () => {
   const s = setup();
-  s.swipe(s.pad, 50, 50, 80, 50);
+  s.swipe(s.pad, 50, 50, 80, 50, { id: 1, lift: false });
   assert.equal(s.controls.getDirection(), 'right');
   assert.equal(s.controls.getInputMode(), 'touch');
+  assert.equal(s.indicator('right').active, true);
 
-  // Keyboard direction overrides latch, switches mode to keyboard, and stops on keyup.
+  // Keyboard direction overrides held touch, turns off pad indicator, switches mode to keyboard, and stops on keyup.
   s.key('ArrowDown');
   assert.equal(s.controls.getDirection(), 'down');
   assert.equal(s.controls.getInputMode(), 'keyboard');
+  assert.ok(s.indicators.every(b => !b.active));
+  assert.equal(s.pad.dataset.dir, '');
   s.up('ArrowDown');
   assert.equal(s.controls.getDirection(), null);
+  s.doc.dispatch('pointerup', { pointerId: 1, clientX: 80, clientY: 50 });
 
-  // While a keyboard key is held, keyboard retains priority over a concurrent swipe.
+  // While a keyboard key is held, keyboard retains priority over a concurrent held touch drag.
   s.key('ArrowUp');
-  s.swipe(s.pad, 50, 50, 80, 50);
+  s.swipe(s.pad, 50, 50, 80, 50, { id: 2, lift: false });
   assert.equal(s.controls.getDirection(), 'up');
+  assert.ok(s.indicators.every(b => !b.active));
   s.up('ArrowUp');
   assert.equal(s.controls.getDirection(), 'right');
   assert.equal(s.controls.getInputMode(), 'touch');
-  s.controls.clear();
+  assert.equal(s.indicator('right').active, true);
+  s.doc.dispatch('pointerup', { pointerId: 2, clientX: 80, clientY: 50 });
   assert.equal(s.controls.getDirection(), null);
+  assert.ok(s.indicators.every(b => !b.active));
 });
 
 test('action keys fire once and leave native button activation intact', () => {
@@ -324,7 +384,7 @@ test('editable fields, browser shortcuts, and disabled menus never move the play
   s.key('KeyA', { metaKey: true });
   s.key('KeyS', { ctrlKey: true });
   assert.equal(s.controls.getDirection(), null);
-  s.swipe(s.pad, 80, 50, 50, 50);
+  s.swipe(s.pad, 80, 50, 50, 50, { lift: false });
   assert.equal(s.controls.getDirection(), 'left');
   s.controls.setEnabled(false);
   assert.equal(s.controls.getDirection(), null);
@@ -357,7 +417,8 @@ test('destroy removes listeners, clears captures, and prevents future callbacks'
   s.controls.destroy();
   assert.equal(s.controls.getDirection(), null);
   assert.equal(s.pad.capture, null);
-  s.swipe(s.pad, 80, 50, 50, 50);
+  s.swipe(s.pad, 80, 50, 50, 50, { lift: false });
+  assert.equal(s.controls.getDirection(), null);
   s.key('Space');
   assert.equal(s.callbacks.draw, 0);
   assert.ok([...s.doc.listeners.values()].every(listeners => listeners.size === 0));

@@ -254,26 +254,47 @@ test('new game exposes start and stage selection, then keyboard drawing moves an
   assert.equal(app.saved().snapshot.state, 'playing');
 });
 
-test('mobile swipe latches direction, auto-arms into SEA, changes axes without lifting, and keeps moving after release', () => {
+test('mobile hold-to-move auto-arms into SEA, keeps moving while held still, changes direction while held, and stops immediately on release', () => {
   const app = boot(); app.click('overlay-action');
   const pad = app.$('swipe-pad');
-  // Swipe up on the swipe pad without tapping any draw button: autoDraw enters SEA automatically.
+  // Hold and drag up on the swipe pad without tapping any draw button: autoDraw enters SEA automatically.
   pad.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 100 });
   app.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 140 });
+  assert.equal(pad.dataset.dir, 'up');
+  assert.equal(pad.classList.contains('active'), true);
   app.advance(200);
-  // Continue dragging right without lifting to switch axis.
-  app.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 180 });
-  app.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 200 });
-  // After lifting the finger, latched movement continues moving right.
-  const xAtRelease = app.saved().snapshot.player.x;
+  const yAfterFirst = app.saved().snapshot.player.y;
+  // Keeping the finger stationary while held continues moving up.
+  app.advance(150);
+  app.click('pause-touch');
+  const yWhileHeld = app.saved().snapshot.player.y;
+  assert.ok(yWhileHeld < 59 && yWhileHeld <= yAfterFirst);
+  app.click('overlay-action');
+
+  // Re-touch, drag up then turn right without lifting to switch axis.
+  pad.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 500 });
+  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 540 });
+  app.advance(150);
+  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 700 });
+  assert.equal(pad.dataset.dir, 'right');
+  app.advance(200);
+
+  // Lifting the finger immediately stops movement and clears pad indicator.
+  app.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 50, timeStamp: 920 });
+  assert.equal(pad.dataset.dir, '');
+  assert.equal(pad.classList.contains('active'), false);
+  assert.ok(pad.querySelectorAll('[data-dir]').every(node => !node.classList.contains('active')));
+  app.click('pause-touch');
+  const posAtRelease = app.saved().snapshot.player;
+  assert.ok(posAtRelease.y < 59);
+  assert.ok(posAtRelease.x > 48);
+  assert.ok(app.saved().snapshot.trail.length > 0);
+  app.click('overlay-action');
+  // Advancing with no finger held must not move the player.
   app.advance(250);
   app.click('pause-touch');
-  const saved = app.saved().snapshot;
-  assert.ok(saved.player.y < 59);
-  assert.ok(saved.player.x > Math.max(48, xAtRelease));
-  assert.ok(saved.trail.length > 0);
-  assert.equal(saved.state, 'paused');
-  assert.ok(pad.querySelectorAll('[data-dir]').every(node => !node.classList.contains('active')));
+  assert.deepEqual(app.saved().snapshot.player, posAtRelease);
+  assert.equal(app.saved().snapshot.state, 'paused');
 });
 
 test('a live trail survives save/reload and resumes only after explicit activation', () => {
@@ -319,8 +340,8 @@ test('records and instructions remain reachable through the menu on landscape mo
   assert.equal(app.$('dialog-title').textContent, '내 최고 기록');
   app.click('dialog-close'); app.click('menu');
   app.$('dialog-body').querySelectorAll('button').find(button => button.textContent === '플레이 방법').click();
-  assert.match(app.$('dialog-body').textContent, /밀면 그 방향으로 계속 움직여/);
-  assert.match(app.$('dialog-body').textContent, /톡 치면 멈춰/);
+  assert.match(app.$('dialog-body').textContent, /누른 채 밀면 그 방향으로 움직이고, 손을 떼면 멈춰/);
+  assert.doesNotMatch(app.$('dialog-body').textContent, /톡 치면 멈춰|계속 움직여/);
   assert.match(app.$('dialog-body').textContent, /자동으로 그어져/);
   assert.match(app.$('dialog-body').textContent, /기회 1개/);
 });
@@ -557,7 +578,7 @@ test('game plays and captures cleanly when stage art fails to load or loads succ
   }
 });
 
-test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enabled, and footer shows v0.6.1', () => {
+test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enabled, and footer shows v0.6.2', () => {
   const makeNearlyWon = () => {
     const source = new Engine(); source.start();
     for (const enemy of source.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
@@ -567,10 +588,14 @@ test('win reveal delays the clear overlay for 1.5s unless reduced-motion is enab
     return source;
   };
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.match(html, /NEON TERRITORY <b>v0\.6\.1<\/b>/);
-  assert.match(html, /styles\.css\?v=0\.6\.1/);
-  assert.match(html, /controls\.js\?v=0\.6\.1/);
-  assert.match(html, /game\.js\?v=0\.6\.1/);
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '0.6.2');
+  assert.match(html, /NEON TERRITORY <b>v0\.6\.2<\/b>/);
+  assert.match(html, /styles\.css\?v=0\.6\.2/);
+  assert.match(html, /engine\.js\?v=0\.6\.2/);
+  assert.match(html, /controls\.js\?v=0\.6\.2/);
+  assert.match(html, /progress\.js\?v=0\.6\.2/);
+  assert.match(html, /game\.js\?v=0\.6\.2/);
   const normal = boot({ progress: savedEngine(makeNearlyWon()), imageMode: 'load', audioMode: 'mock', reducedMotion: false });
   normal.click('overlay-action'); normal.key('ArrowDown'); normal.advance(150); normal.release('ArrowDown');
   assert.equal(normal.saved().snapshot.state, 'won');
@@ -1192,41 +1217,95 @@ test('short portrait and landscape viewports keep minimum 16:10 arena size and a
   assert.equal(app.saved().snapshot.state, 'playing');
 });
 
-test('touch swipe continues after finger lift on canvas and pad, stops on tap, lifeLost, and wall hit, and switches cleanly with keyboard', () => {
-  // 1. Swipe on canvas continues after finger lifts, then short tap stops movement.
+test('touch drag moves on canvas and pad only while held, stops on release/cancel/capture/lifeLost/wall hit, ignores second finger, and switches cleanly with keyboard', () => {
+  // 1. Drag on canvas moves while held and stops immediately on pointerup (and pointercancel on pad).
   const app = boot();
   app.click('overlay-action');
   const canvas = app.$('game');
   const pad = app.$('swipe-pad');
   canvas.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 200, button: 0, timeStamp: 100 });
   app.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 140 });
-  app.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 160 });
+  assert.equal(pad.dataset.dir, 'up');
   app.advance(200);
-  app.click('pause-touch');
-  const afterFirst = app.saved().snapshot;
-  assert.ok(afterFirst.player.y < 59, 'swiping up on canvas auto-arms and enters SEA');
-  assert.ok(afterFirst.trail.length > 0);
-  app.click('overlay-action');
-  // Pausing cleared the latch, so advancing after resume keeps the player stationary.
-  app.advance(200);
-  app.click('pause-touch');
-  assert.deepEqual(app.saved().snapshot.player, afterFirst.player, 'pause clears latched direction');
-
-  // Resume, swipe left and lift, then verify short tap stops movement.
-  app.click('overlay-action');
-  pad.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 60, button: 0, timeStamp: 500 });
-  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 60, timeStamp: 540 });
-  app.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 60, timeStamp: 560 });
-  assert.equal(pad.dataset.dir, 'left');
-  app.advance(180);
-  pad.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 60, button: 0, timeStamp: 800 });
-  app.doc.dispatch('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 102, clientY: 61, timeStamp: 880 });
+  // Second finger dragging on pad/canvas is ignored while finger 1 is held.
+  pad.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 60, button: 0, timeStamp: 350 });
+  app.doc.dispatch('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 60, timeStamp: 370 });
+  app.doc.dispatch('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 60, timeStamp: 390 });
+  assert.equal(pad.dataset.dir, 'up');
+  app.advance(100);
+  app.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 160, timeStamp: 500 });
   assert.equal(pad.dataset.dir, '');
   app.click('pause-touch');
-  const stoppedPos = app.saved().snapshot.player;
-  assert.ok(stoppedPos.x < afterFirst.player.x);
+  const afterCanvasLift = app.saved().snapshot;
+  assert.equal(afterCanvasLift.player.x, 48, 'second finger never steered player horizontally');
+  assert.ok(afterCanvasLift.player.y < 59, 'dragging up on canvas auto-arms and enters SEA');
+  assert.ok(afterCanvasLift.trail.length > 0);
+  app.click('overlay-action');
+  app.advance(200);
+  app.click('pause-touch');
+  assert.deepEqual(app.saved().snapshot.player, afterCanvasLift.player, 'lifting finger stops movement immediately');
 
-  // 2. Losing a life (enemy collision or emergency return) stops latched movement even after respawn ends.
+  // Resume, drag left on pad, then verify pointercancel stops movement immediately.
+  app.click('overlay-action');
+  pad.dispatch('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 120, clientY: 60, button: 0, timeStamp: 800 });
+  app.doc.dispatch('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 80, clientY: 60, timeStamp: 840 });
+  assert.equal(pad.dataset.dir, 'left');
+  app.advance(180);
+  app.doc.dispatch('pointercancel', { pointerId: 3, pointerType: 'touch' });
+  assert.equal(pad.dataset.dir, '');
+  app.click('pause-touch');
+  const posAtCancel = app.saved().snapshot.player;
+  assert.ok(posAtCancel.x < afterCanvasLift.player.x);
+  app.click('overlay-action');
+  app.advance(200);
+  app.click('pause-touch');
+  assert.deepEqual(app.saved().snapshot.player, posAtCancel, 'pointercancel stops movement immediately');
+
+  // 2. Capture stops a still-held finger in place so auto-draw does not re-enter SEA until pushed >= 18px again.
+  const capSource = new Engine({ stageIndex: 2 }); capSource.start();
+  for (const enemy of capSource.enemies) { enemy.x = 20.5; enemy.y = 5.5; }
+  capSource.player = { x: 0, y: 29 }; capSource.anchor = { x: 0, y: 29 };
+  capSource.toggleDraw();
+  for (let i = 0; i < 43; i++) capSource.move('right');
+  assert.equal(capSource.player.x, 43);
+  const capApp = boot({ progress: savedEngine(capSource), reducedMotion: true });
+  const capPad = capApp.$('swipe-pad');
+  capApp.click('overlay-action');
+  capPad.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 60, clientY: 60, button: 0, timeStamp: 100 });
+  capApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 90, clientY: 60, timeStamp: 140 });
+  capApp.advance(150);
+  // Capture landed on the interior safe island (44, 29) and cleared the held direction.
+  assert.equal(capApp.saved().snapshot.captures, 1);
+  assert.equal(capApp.saved().snapshot.trail.length, 0);
+  assert.deepEqual(capApp.saved().snapshot.player, { x: 44, y: 29 });
+  assert.equal(capPad.dataset.dir, '');
+  assert.equal(capPad.classList.contains('active'), false);
+  // Keeping the finger held still or moving < 18px keeps the player stopped on the island.
+  capApp.advance(400);
+  capApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 102, clientY: 60, timeStamp: 600 });
+  capApp.advance(200);
+  capApp.click('pause-touch');
+  assert.deepEqual(capApp.saved().snapshot.player, { x: 44, y: 29 }, 'held finger stays stopped after capture until pushed >=18px');
+  assert.equal(capApp.saved().snapshot.trail.length, 0);
+  capApp.click('overlay-action');
+  // Re-touch & capture scenario: pushing >= 18px without lifting after capture resumes movement.
+  const capApp2 = boot({ progress: savedEngine(capSource), reducedMotion: true });
+  const capPad2 = capApp2.$('swipe-pad');
+  capApp2.click('overlay-action');
+  capPad2.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 60, clientY: 60, button: 0, timeStamp: 100 });
+  capApp2.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 90, clientY: 60, timeStamp: 140 });
+  capApp2.advance(150);
+  assert.deepEqual(capApp2.saved().snapshot.player, { x: 44, y: 29 });
+  assert.equal(capPad2.dataset.dir, '');
+  capApp2.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 112, clientY: 60, timeStamp: 320 });
+  assert.equal(capPad2.dataset.dir, 'right');
+  capApp2.advance(500);
+  capApp2.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 112, clientY: 60, timeStamp: 850 });
+  capApp2.click('pause-touch');
+  assert.ok(capApp2.saved().snapshot.player.x > 51, 'pushing >=18px after capture resumes movement without lifting');
+  assert.ok(capApp2.saved().snapshot.trail.length > 0);
+
+  // 3. Losing a life stops held movement even if the finger stays down through respawn.
   const hitSource = new Engine(); hitSource.start();
   for (const enemy of hitSource.enemies) { enemy.x = 2.5; enemy.y = 2.5; }
   const attacker = hitSource.enemies[0];
@@ -1236,32 +1315,44 @@ test('touch swipe continues after finger lift on canvas and pad, stops on tap, l
   hitApp.click('overlay-action');
   hitApp.$('swipe-pad').dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 90, button: 0, timeStamp: 100 });
   hitApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 140 });
-  hitApp.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 50, timeStamp: 160 });
-  // Advance enough for player to enter SEA, enemy to hit trail (lifeLost), respawn (1s), and extra time.
+  // Keep finger down (no pointerup) through collision and 1s respawn, and even drag further.
   hitApp.advance(1500);
+  hitApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 10, timeStamp: 1700 });
+  hitApp.advance(200);
   hitApp.click('pause-touch');
   const afterLoss = hitApp.saved().snapshot;
   assert.equal(afterLoss.lives, 2);
   assert.equal(afterLoss.trail.length, 0);
-  assert.deepEqual(afterLoss.player, { x: 48, y: 59 }, 'latched movement stays stopped after lifeLost and respawn');
+  assert.deepEqual(afterLoss.player, { x: 48, y: 59 }, 'held finger stays stopped after lifeLost and respawn');
   assert.equal(hitApp.$('swipe-pad').dataset.dir, '');
 
-  // 3. Swiping into the outer wall auto-releases the latch, and keyboard input restores manual arming.
+  // 4. Pushing into the outer wall clears held touch direction, allows turning without lifting, and keyboard restores manual arming without lighting pad arrows.
   const wallApp = boot();
   wallApp.click('overlay-action');
-  wallApp.$('swipe-pad').dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 40, button: 0, timeStamp: 100 });
+  const wallPad = wallApp.$('swipe-pad');
+  wallPad.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 40, button: 0, timeStamp: 100 });
   wallApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 80, timeStamp: 140 });
-  wallApp.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 80, timeStamp: 160 });
-  assert.equal(wallApp.$('swipe-pad').dataset.dir, 'down');
+  assert.equal(wallPad.dataset.dir, 'down');
   wallApp.advance(50);
-  assert.equal(wallApp.$('swipe-pad').dataset.dir, '', 'hitting the wall clears latched direction');
+  assert.equal(wallPad.dataset.dir, '', 'hitting the wall clears held touch direction');
+  wallApp.doc.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 55, clientY: 80, timeStamp: 200 });
+  assert.equal(wallPad.dataset.dir, 'left');
+  wallApp.advance(120);
+  wallApp.doc.dispatch('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 55, clientY: 80, timeStamp: 340 });
+  assert.equal(wallPad.dataset.dir, '');
+  wallApp.click('pause-touch');
+  const wallPos = wallApp.saved().snapshot.player;
+  assert.ok(wallPos.x < 48 && wallPos.y === 59);
+  wallApp.click('overlay-action');
 
-  // Switch back to keyboard: ArrowUp without Space must NOT auto-draw into SEA.
+  // Switch back to keyboard: ArrowUp without Space must NOT auto-draw into SEA and pad arrows stay off.
   wallApp.key('ArrowUp');
+  assert.equal(wallPad.dataset.dir, '');
+  assert.ok(wallPad.querySelectorAll('[data-dir]').every(node => !node.classList.contains('active')));
   wallApp.advance(150);
   wallApp.release('ArrowUp');
   wallApp.key('KeyP');
-  assert.deepEqual(wallApp.saved().snapshot.player, { x: 48, y: 59 });
+  assert.deepEqual(wallApp.saved().snapshot.player, wallPos);
   assert.equal(wallApp.saved().snapshot.trail.length, 0);
 });
 
@@ -1276,11 +1367,14 @@ test('touch layout hides draw-touch button, keeps abort/pause visible, and confi
   assert.equal(app.$('swipe-pad').querySelectorAll('[data-dir]').length, 4);
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.match(html, /아무 데나 밀어서 방향 전환 · 톡 치면 멈춤/);
+  assert.match(html, /누른 채 밀면 그 방향으로 이동 · 손을 떼면 멈춤/);
   assert.match(html, /자동 선 긋기/);
+  assert.doesNotMatch(html, /톡 치면 멈춤|톡 쳐서 멈춤|톡 멈춤|계속 움직여/);
 
   const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
   assert.match(css, /\.swipe-pad\{[^}]*touch-action:none[^}]*user-select:none/);
+  assert.match(css, /\.swipe-pad\.active\{/);
+  assert.doesNotMatch(css, /\.swipe-pad\.latched/);
   assert.match(css, /canvas\{[^}]*touch-action:none[^}]*user-select:none/);
   assert.match(css, /\.touch-actions #draw-touch\{display:none\}/);
 });

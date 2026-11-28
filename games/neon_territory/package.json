@@ -1,7 +1,7 @@
 {
   "name": "neon-territory",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "NEON TERRITORY 땅따먹기 (정적 웹 게임, 설치 필요 없음)",
   "scripts": {
     "test": "node --test tests/*.test.cjs"
