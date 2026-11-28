@@ -1,4 +1,0 @@
-`image-generator` 하위 에이전트에 이미지 생성을 요청했습니다. 결과가 도착하면 바로 안내해 드리겠습니다.
-- [neon_coastal_shrine_cliffs_1795855474456.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/42aa0692-f02e-4488-af2a-64a2dc3ab2ee/neon_coastal_shrine_cliffs_1795855474456.jpg): 코랄 핑크와 보라빛 노을 아래 부서지는 파도와 가파른 지그재그 해안 절벽, 그리고 절벽 끝에 빛나는 작은 네온 신사를 신스웨이브 색감으로 화면 가득 담아낸 디지털 페인팅입니다.
-[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
-08/neon_coastal_shrine_cliffs_1795855474456.jpg]

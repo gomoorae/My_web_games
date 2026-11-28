@@ -1,8 +1,0 @@
-`image-generator` 하위 에이전트로 이미지 생성을 시작했습니다. 결과가 도착할 때까지 기다립니다.
-- [neon_bamboo_three_stepping_islands_1795855496913.jpg](file:///Users/jeongsu/.gemini/antigravity-cli/brain/d6fd6d0a-bb08-4c39-8853-05ab7478c760/neon_bamboo_three_stepping_islands_1795855496913.jpg): 황혼 무렵 네온/신스웨이브 색감의 대나무 숲을 가로지르는 빛나는 청록색 강 위 세 개의 발광 징검다리 섬과 반딧불이를 화면 가득 정교하게 그린 디지털 페인팅.
-[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
-07/neon_bamboo_stepping_stones_1795855464664.jpg]
-[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
-07/neon_bamboo_three_islands_1795855481841.jpg]
-[gemini image: /Users/jeongsu/GAME/neon-territory/games/neon_territory/art-source/raw/s
-07/neon_bamboo_three_stepping_islands_1795855496913.jpg]
