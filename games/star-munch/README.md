@@ -93,13 +93,13 @@ node --test tests/engine.test.cjs
 node scripts/build.cjs
 ```
 
-게임 사이트 배포본은 다음 명령으로 준비합니다. 사이트의 Git 저장소에는 실행에 필요한 파일, 수정 가능한 소스와 검사 스크립트를 함께 보관합니다. 빌드 결과와 개인 플레이 기록은 포함하지 않습니다.
+게임 사이트에는 다음 명령으로 올립니다. 사이트에는 실행에 필요한 파일(`index.html`, `README.md`, `src/`, `assets/`)만 복사하고, 검사 스크립트·테스트·빌드 결과는 이 원본 폴더에만 둡니다.
 
 ```sh
-node scripts/package-site.cjs ../My_web_games
+npm run publish:web   # 사이트 작업 폴더(.runtime/pages)에 복사 → 커밋 → push
 ```
 
-게임 파일은 `games/star-munch/`, 썸네일은 `thumbs/star-munch.svg`에 들어갑니다. `games.json`에 등록한 뒤 사이트 저장소의 `main`에 반영하면 GitHub Pages에서 게시합니다.
+게임 파일은 사이트의 `games/star-munch/`에 들어갑니다. 썸네일(`thumbs/star-munch.svg`)을 새로 만들 때는 `node scripts/package-site.cjs .runtime/pages`로 생성한 뒤 그 작업 폴더에서 커밋합니다.
 
 브라우저 검사는 Playwright와 Chromium, 실행 중인 로컬 서버가 필요합니다.
 
