@@ -246,7 +246,8 @@ ZIP에는 그림을 중복 저장하지 않기 위해 HTML 안에 넣었다. 소
 - `npm test`: 규칙과 화면 컨트롤러 검사.
 - `node export.mjs`: 완전한 단일 실행 파일 `release/Last-Delivery.html`을 만든다.
 - `npm start`: 개발용 정적 HTTP 서버.
-- `npm install` 후 `npm run publish:web`: 이미지 압축과 소스·검사를 포함한 웹판을 `release/web`에 만든다. 첫 화면은 루트 `index.html`이며 소스는 `dist/`에 있다. 원본 작업 폴더의 PNG를 웹판에서 WebP로 변환한다.
+- `npm install` 후 `npm run bundle:web`: 이미지 압축과 소스·검사를 포함한 웹판을 `release/web`에 새로 만든다(이전 내용은 지운다). 첫 화면은 루트 `index.html`이며 소스는 `dist/`에 있다. 원본 작업 폴더의 PNG를 웹판에서 WebP로 변환한다.
+- `npm run publish:web`: 위 묶음을 만든 뒤 사이트(My_web_games)의 `games/last-delivery/`에 올린다. `-- --no-push`를 붙이면 커밋까지만 한다.
 - `node tests/balance.mjs`: 정상 자원으로 여러 시작 계열과 시드를 자동 진행한다.
 - `node tests/balance.mjs 5 --multiple`: 복수 무기·심법을 쓰는 전략으로 계열당 5개 시드를 자동 진행한다.
 

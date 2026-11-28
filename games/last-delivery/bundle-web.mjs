@@ -1,18 +1,21 @@
-import {cp,mkdir,readdir,readFile,writeFile,stat} from 'node:fs/promises';
+import {cp,mkdir,readdir,readFile,rm,writeFile,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {MUSIC_TRACKS} from './dist/music-catalog.mjs';
 import {verifyProjectBgm} from './scripts/verify-bgm-catalog.mjs';
 verifyProjectBgm(new URL('./',import.meta.url),MUSIC_TRACKS);
 
-// Preserve source modules and tests beside the static browser build.
+// Build the web bundle (release/web by default): WebP images, rewritten paths,
+// public README, and the source modules and tests beside the static build.
+// publish-web.mjs copies this folder to the site.
 const root=path.dirname(fileURLToPath(import.meta.url));
 const destination=path.resolve(process.argv[2]||path.join(root,'release/web'));
 if(destination===root||destination===path.join(root,'dist'))throw Error('Choose a separate output folder.');
+if(!process.argv[2])await rm(destination,{recursive:true,force:true});
 const sharp=(await import(process.env.LAST_DELIVERY_SHARP||'sharp')).default;
 await mkdir(destination,{recursive:true});
 await cp(path.join(root,'dist'),path.join(destination,'dist'),{recursive:true,filter:source=>!source.endsWith('.png')&&!source.endsWith('/local-audio.js')});
-for(const name of ['build.mjs','export.mjs','restore-assets.mjs','publish-web.mjs','package.json','README.md','tests','scripts']){
+for(const name of ['build.mjs','export.mjs','restore-assets.mjs','bundle-web.mjs','package.json','README.md','tests','scripts']){
   await cp(path.join(root,name),path.join(destination,name),{recursive:true,filter:source=>!source.split(path.sep).includes('__pycache__')&&!source.endsWith('.pyc')});
 }
 const publicReadme=(await readFile(path.join(root,'README.md'),'utf8')).replace(/## 작업 폴더 안내\n[\s\S]*?(?=## 바로 플레이)/,'## 배포 묶음 안내\n\n이 폴더는 마지막 표행의 웹 배포본이다. 실행 파일과 소스는 `dist/`, 검사 도구는 `tests/`, 음원 제작 기록은 `source_assets/audio/`에 있다. 원본 음원과 이전 배포본·백업은 로컬 `last-delivery` 작업 폴더에 보관한다.\n\n');
