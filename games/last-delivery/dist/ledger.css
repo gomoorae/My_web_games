@@ -198,6 +198,78 @@
   font-size: 11px !important;
   line-height: 1.65 !important;
 }
+.ledger-fusion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ledger-fusion-card {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f9f3e5;
+  min-width: 0;
+}
+.ledger-fusion-card.is-found {
+  border-color: #cbb17a;
+  background: #f6eed9;
+}
+.ledger-fusion-card.is-unknown {
+  background: #efe9da;
+  opacity: 0.82;
+}
+.ledger-fusion-card > .item-art {
+  width: 48px;
+}
+.ledger-fusion-unknown {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #bfb49c;
+  border-radius: 3px;
+  background: #e6decb;
+  font-family: InkSerif, serif;
+  font-size: 22px;
+  color: var(--muted);
+}
+.ledger-fusion-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ledger-fusion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ledger-fusion-head strong,
+.ledger-fusion-mystery {
+  font-family: InkSerif, serif;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ledger-fusion-mystery {
+  color: var(--muted);
+}
+.ledger-fusion-recipe {
+  font-size: 11px !important;
+  color: var(--jade) !important;
+  line-height: 1.5 !important;
+  overflow-wrap: anywhere;
+}
+.ledger-fusion-card.is-unknown .ledger-fusion-recipe {
+  color: var(--muted) !important;
+}
 .ledger-footer {
   display: flex;
   justify-content: flex-end;
@@ -399,6 +471,19 @@
   color: #843124;
   white-space: nowrap;
 }
+.active-road-label {
+  color: var(--jade);
+}
+.road-pill {
+  border-color: #9db49d;
+  background: #e4ede0;
+  color: #2f513b;
+}
+.road-pill.risky {
+  border-color: #c99a89;
+  background: #f4e2d8;
+  color: #843124;
+}
 
 /* 결말·패배 화면 표국 장부 정산 알림 */
 .ledger-settlement-line {
@@ -437,6 +522,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ledger-unlock-grid,
+  .ledger-fusion-grid,
   .ledger-contract-grid,
   .contract-toggle-grid {
     grid-template-columns: minmax(0, 1fr);

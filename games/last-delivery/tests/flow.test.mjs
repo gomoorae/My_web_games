@@ -307,6 +307,15 @@ function campaign(h, multiple = false) {
       h.click({ rest: restDecision(r) });
       continue;
     }
+    if (r.phase === 'event') {
+      if (!r.event?.resolved) h.click({ eventChoice: 'pass' });
+      else h.click({ action: 'leave-event' });
+      continue;
+    }
+    if (r.phase === 'fork') {
+      h.click({ action: 'choose-road', road: 'main' });
+      continue;
+    }
     assert.fail(`unexpected phase ${r.phase}`);
   }
   return { scenes, shops, rests, maxWeapons, maxInners };
@@ -644,6 +653,10 @@ test('rest expansion trades the recovery choice for extra space without healing 
   h.click({ action: 'continue' });
   h.click({ rest: 'expand-col' });
   assert.deepEqual([h.state().cols, h.state().rows, h.state().hp, h.state().gold], [7, 6, 51, 17]);
+  assert.equal(h.state().phase, 'fork');
+  assert.equal(h.button({ rest: 'heal' }), null);
+  assert.equal(E.validateRun(h.state()), true);
+  h.click({ action: 'choose-road', road: 'main' });
   assert.equal(h.state().phase, 'prepare');
   assert.equal(h.button({ rest: 'heal' }), null);
   assert.equal(E.validateRun(h.state()), true);
@@ -730,15 +743,18 @@ test('rest training reports both free refinements and actual healing, then clear
   const h = harness(new Map([['last-delivery.run.v2', JSON.stringify(r)]]));
   h.click({ action: 'continue' });
   h.click({ rest: 'meditate' });
-  const after = h.state();
-  assert.equal(after.phase, 'prepare');
-  assert.equal(after.gold, r.gold);
-  assert.equal(after.refinementReport.source, 'rest');
-  assert.equal(after.refinementReport.entries.length, 2);
-  assert.equal(after.refinementReport.hpGain, 8);
-  assert.ok(after.refinementReport.entries.every((e) => e.fromLevel === 0 && e.toLevel === 1 && e.rows.length));
+  const afterRest = h.state();
+  assert.equal(afterRest.phase, 'fork');
+  assert.equal(afterRest.gold, r.gold);
+  assert.equal(afterRest.refinementReport.source, 'rest');
+  assert.equal(afterRest.refinementReport.entries.length, 2);
+  assert.equal(afterRest.refinementReport.hpGain, 8);
+  assert.ok(afterRest.refinementReport.entries.every((e) => e.fromLevel === 0 && e.toLevel === 1 && e.rows.length));
   assert.match(h.app.innerHTML, /수련 결과/);
   assert.match(h.app.innerHTML, /기혈 회복 \+8/);
+  h.click({ action: 'choose-road', road: 'main' });
+  assert.equal(h.state().phase, 'prepare');
+  assert.match(h.app.innerHTML, /수련 결과/);
   h.click({ action: 'fight' });
   assert.equal(h.state().refinementReport, undefined);
 });
@@ -968,6 +984,16 @@ test('mobile navigation preserves DOM, progress and per-panel scroll; a new phas
   assert.equal(h.button({ panel: 'enemy' }), null);
   h.click({ panel: 'bag' });
   h.click({ reward: E.rewardChoices(h.state())[0] });
+  assert.equal(h.state().phase, 'event');
+  assert.match(h.app.innerHTML, /data-mobile-panel="progress"/);
+  assert.equal(h.button({ panel: 'enemy' }), null);
+  h.click({ eventChoice: 'pass' });
+  h.click({ action: 'leave-event' });
+  assert.equal(h.state().phase, 'fork');
+  assert.match(h.app.innerHTML, /data-mobile-panel="progress"/);
+  assert.equal(h.button({ panel: 'enemy' }), null);
+  h.click({ action: 'choose-road', road: 'main' });
+  assert.equal(h.state().phase, 'prepare');
   assert.match(h.app.innerHTML, /data-mobile-panel="progress"/);
   assert.ok(h.button({ panel: 'enemy' }));
 });
@@ -995,6 +1021,9 @@ test('mobile shop and rest transitions expose progress and keep storage placemen
   h.click({ action: 'item-detail' });
   assert.equal(h.node('.item-details').scrollRequest.block, 'start');
   h.click({ action: 'leave-shop' });
+  assert.equal(h.state().phase, 'fork');
+  assert.match(h.app.innerHTML, /data-mobile-panel="progress"/);
+  h.click({ action: 'choose-road', road: 'main' });
   assert.match(h.app.innerHTML, /data-mobile-panel="progress"/);
   assert.ok(h.button({ panel: 'enemy' }));
   const restRun = E.createRun('dart', 2);
@@ -1004,6 +1033,9 @@ test('mobile shop and rest transitions expose progress and keep storage placemen
   restUI.click({ action: 'continue' });
   restUI.click({ panel: 'bag' });
   restUI.click({ rest: 'heal' });
+  assert.equal(restUI.state().phase, 'fork');
+  assert.match(restUI.app.innerHTML, /data-mobile-panel="progress"/);
+  restUI.click({ action: 'choose-road', road: 'main' });
   assert.match(restUI.app.innerHTML, /data-mobile-panel="progress"/);
   assert.ok(restUI.button({ panel: 'enemy' }));
 });

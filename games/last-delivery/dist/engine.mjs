@@ -8,6 +8,9 @@ import {
   DELIVERY_CONTRACT,
   CONTRACTS,
   BATTLE_TIME_LIMIT,
+  EVENT_STAGES,
+  ROADS,
+  ROAD_STAGES,
   kitBase,
 } from './data.mjs';
 import {
@@ -23,6 +26,44 @@ import {
 } from './grid.mjs';
 import { enemyLoadout, ENEMY_SIGNATURES, enemyContractHp } from './enemy-loadouts.mjs';
 import { expandBag } from './expansion.mjs';
+import {
+  roadSchedule,
+  roadSideForStage,
+  roadChoices,
+  roadHasChoice,
+  roadForStage,
+  roadHpLoss,
+  roadHealAmount,
+  roadApplyChoice,
+  roadPickEliteGuarantee,
+  roadRiskyCount,
+  roadMaxHpCeiling,
+  roadEffectText,
+  roadValidateState,
+} from './roads.mjs';
+import {
+  EVENT_MAX_HP_BOUNDS,
+  eventSchedule,
+  eventForStage,
+  eventUpgradeTarget,
+  eventChoiceOutcome,
+  eventChoiceStates,
+  eventResultText,
+  eventApplyChoice,
+  eventLeave,
+  eventValidateState,
+} from './events.mjs';
+import {
+  fusionByResult,
+  fusionFindRecipe,
+  fusionRecipesForType,
+  fusionPruneReady,
+  fusionRecordBattleWin,
+  fusionReadyPairs,
+  fusionReadyForItem,
+  fusionApply,
+  fusionValidateState,
+} from './fusion.mjs';
 export {
   dimensions,
   inBag,
@@ -36,6 +77,26 @@ export {
   enemyLoadout,
   ENEMY_SIGNATURES,
   enemyContractHp,
+  roadSchedule,
+  roadSideForStage,
+  roadChoices,
+  roadHasChoice,
+  roadForStage,
+  roadHpLoss,
+  roadHealAmount,
+  roadRiskyCount,
+  roadEffectText,
+  eventSchedule,
+  eventForStage,
+  eventUpgradeTarget,
+  eventChoiceOutcome,
+  eventChoiceStates,
+  eventResultText,
+  fusionByResult,
+  fusionFindRecipe,
+  fusionRecipesForType,
+  fusionReadyPairs,
+  fusionReadyForItem,
 };
 // Geometry changes can invalidate a bag without changing the combat protocol.
 export const FOOTPRINT_VERSION = 2;
@@ -56,7 +117,15 @@ export function moveItem(run, uid, x, y, rot = false) {
 }
 export function addItem(run, type) {
   if (!ITEMS[type]) return null;
-  const item = { uid: `i${run.nextId++}`, type, x: null, y: null, rot: false, level: 0 };
+  const item = {
+    uid: `i${run.nextId++}`,
+    type,
+    x: null,
+    y: null,
+    rot: false,
+    level: 0,
+    ...(ITEMS[type].evolveWins > 0 ? { wins: 0 } : {}),
+  };
   run.items.push(item);
   return item;
 }
@@ -101,8 +170,13 @@ export function battleTimeLimit(run) {
 }
 export function battleGoldReward(run, stage = run?.stage) {
   const base = ENEMIES[stage]?.gold || 0;
-  if (base <= 0 || !hasContract(run, 'empty')) return base;
-  return Math.max(CONTRACTS.empty.minBattleGold, Math.floor(base * CONTRACTS.empty.battleGoldMultiplier));
+  if (base <= 0) return 0;
+  const afterContract = hasContract(run, 'empty')
+    ? Math.max(CONTRACTS.empty.minBattleGold, Math.floor(base * CONTRACTS.empty.battleGoldMultiplier))
+    : base;
+  const road = ROADS[roadForStage(run, stage)];
+  if (road?.goldMultiplier === undefined) return afterContract;
+  return Math.round(afterContract * road.goldMultiplier);
 }
 function kitData(kit) {
   return KITS[kit] || KITS.sword;
@@ -137,6 +211,11 @@ export function createRun(kit = 'sword', seed = Date.now(), contracts = []) {
     shopBought: [],
     shopRoll: 0,
     restChoice: null,
+    event: null,
+    eventLog: [],
+    roads: {},
+    fusionReady: [],
+    fusionLog: [],
     cleared: false,
   };
   const w = addItem(run, k.weapon);
@@ -547,6 +626,16 @@ function syncBattlePublic(b) {
     b[`hero${label}Until`] = b.statuses[key].until;
   }
 }
+function delayFighter(b, target, seconds) {
+  if (!(seconds > 0)) return;
+  target.frozenUntil = Math.max(target.frozenUntil, b.t + seconds);
+  syncFighterEquipment(target);
+  for (let i = 0; i < target.weaponReady.length; i++) target.weaponReady[i] += seconds;
+  target.nextAttack = target.weaponReady[0];
+  target.weaponTelegraphs.fill(false);
+  for (let i = 0; i < target.skillReady.length; i++) target.skillReady[i] += seconds;
+  if (target.actor === 'enemy') b.telegraph = false;
+}
 export function createBattle(run) {
   const enemy = ENEMIES[run.stage];
   if (!enemy) throw Error('존재하지 않는 전투입니다.');
@@ -579,6 +668,11 @@ export function createBattle(run) {
         target: f.actor,
         fx: 'guard',
       });
+  const road = ROADS[roadForStage(run, run.stage)];
+  if (road?.enemyStartDelay) {
+    delayFighter(b, rival, road.enemyStartDelay);
+    battleEvent(b, 'road', `야습: 적의 행동이 ${road.enemyStartDelay}초 늦는다`);
+  }
   syncBattlePublic(b);
   return b;
 }
@@ -721,15 +815,7 @@ function fighterAttack(b, f, target, a, kind) {
   if (a.shield) grantShield(b, f, a.shield * level, a.name, a);
   if (a.heal) healFighter(b, f, a.heal * level, a.name, a, [], a.fx);
   if (a.energy) f.energy = Math.min(f.maxEnergy, f.energy + a.energy);
-  if (a.stun && landed) {
-    target.frozenUntil = Math.max(target.frozenUntil, b.t + a.stun);
-    syncFighterEquipment(target);
-    for (let i = 0; i < target.weaponReady.length; i++) target.weaponReady[i] += a.stun;
-    target.nextAttack = target.weaponReady[0];
-    target.weaponTelegraphs.fill(false);
-    for (let i = 0; i < target.skillReady.length; i++) target.skillReady[i] += a.stun;
-    if (target.actor === 'enemy') b.telegraph = false;
-  }
+  if (a.stun && landed) delayFighter(b, target, a.stun);
   const leech = (a.lifesteal || a.leech || 0) + bonus.lifesteal;
   if (leech) healFighter(b, f, total * leech, '흡기', a, ['lifesteal'], 'lifesteal');
   const type = f.actor === 'enemy' ? 'enemy' : kind,
@@ -1073,11 +1159,30 @@ function setScene(run, scene) {
   run.scene = scene;
   run.sceneIndex = 0;
 }
+function evolveBagItems(run) {
+  const base = kitBase(run.kit),
+    evolved = [];
+  for (const i of [...run.items]) {
+    const d = ITEMS[i.type];
+    if (!d?.evolveWins || !inBag(i)) continue;
+    i.wins = (i.wins || 0) + 1;
+    if (i.wins >= d.evolveWins) {
+      const target = d.evolveByKit?.[base],
+        idx = run.items.indexOf(i);
+      if (target && ITEMS[target] && idx >= 0) {
+        run.items.splice(idx, 1);
+        evolved.push(addItem(run, target));
+      }
+    }
+  }
+  return evolved;
+}
 export function settleBattle(run) {
   const b = run.battle;
   if (!b || b.status === 'fighting' || run.battles.length > run.stage) return false;
   run.hp = Math.max(0, Math.ceil(b.hp));
   run.items = run.items.filter((i) => !b.used.includes(i.uid));
+  fusionPruneReady(run);
   run.battles.push({
     ...b.result,
     stage: run.stage,
@@ -1086,7 +1191,11 @@ export function settleBattle(run) {
   });
   if (b.status === 'won') {
     run.gold += battleGoldReward(run);
-    run.hp = Math.min(run.maxHp, run.hp + 20);
+    const road = ROADS[roadForStage(run, run.stage)];
+    if (road?.winMaxHpBonus) run.maxHp += road.winMaxHpBonus;
+    run.hp = Math.min(run.maxHp, run.hp + 20 + (road?.winHpBonus || 0));
+    evolveBagItems(run);
+    fusionRecordBattleWin(run);
     if (run.stage === ENEMIES.length - 1) {
       run.cleared = true;
       setScene(run, 'ending');
@@ -1096,7 +1205,11 @@ export function settleBattle(run) {
 }
 function availableItems(run) {
   return Object.keys(ITEMS).filter(
-    (t) => !ITEMS[t].enemyOnly && (ITEMS[t].rarity || 1) <= Math.min(3, 1 + Math.floor((run.stage + 1) / 3)),
+    (t) =>
+      !ITEMS[t].enemyOnly &&
+      !ITEMS[t].eventOnly &&
+      !ITEMS[t].fused &&
+      (ITEMS[t].rarity || 1) <= Math.min(3, 1 + Math.floor((run.stage + 1) / 3)),
   );
 }
 function currentTags(run) {
@@ -1130,9 +1243,40 @@ export function rewardChoices(run) {
   const surprise = repeat || shuffled.find((t) => !chosen.includes(t) && ITEMS[t].kind !== 'consumable');
   if (surprise) chosen.push(surprise);
   chosen.push('medicine');
-  return [...new Set(chosen)].slice(0, 4);
+  const base = [...new Set(chosen)].slice(0, 4);
+  const road = ROADS[roadForStage(run, run.stage)];
+  if (road?.excludeMedicineReward || road?.rewardCount != null) {
+    const out = road.excludeMedicineReward ? base.filter((t) => t !== 'medicine') : [...base];
+    const limit = road.rewardCount ?? out.length;
+    if (out.length < limit) {
+      for (const t of [...shuffled, ...available]) {
+        if (out.length >= limit) break;
+        if ((road.excludeMedicineReward && t === 'medicine') || out.includes(t)) continue;
+        out.push(t);
+      }
+    }
+    return out.slice(0, limit);
+  }
+  if (road?.guaranteedHigherTier) {
+    const hasMed = base.includes('medicine'),
+      nonMed = base.filter((t) => t !== 'medicine'),
+      guaranteed = roadPickEliteGuarantee(run, nonMed.slice(0, 2));
+    if (guaranteed) {
+      if (nonMed.length >= 3) nonMed[2] = guaranteed;
+      else nonMed.push(guaranteed);
+    }
+    return [...new Set([...nonMed, ...(hasMed ? ['medicine'] : [])])].slice(0, 4);
+  }
+  return base;
 }
 
+function enterPrepare(run) {
+  if (ROAD_STAGES.includes(run.stage) && !roadHasChoice(run, run.stage)) run.phase = 'fork';
+  else run.phase = 'prepare';
+}
+export function chooseRoad(run, roadId) {
+  return roadApplyChoice(run, roadId);
+}
 function enterNextStage(run) {
   run.battle = null;
   run.shopBought = [];
@@ -1141,13 +1285,25 @@ function enterNextStage(run) {
   run.shopTag = currentTag(run);
   run.shopTags = currentTags(run);
   run.restChoice = null;
+  run.event = null;
   const cleared = run.stage;
   if (cleared === 3) setScene(run, 'reveal');
   else if (cleared === 6) setScene(run, 'midpoint');
   else if (cleared === 8) setScene(run, 'proof');
   else if ([2, 5].includes(cleared)) run.phase = 'shop';
   else if (cleared === 9) run.phase = 'rest';
-  else run.phase = 'prepare';
+  else if (EVENT_STAGES.includes(cleared)) {
+    run.phase = 'event';
+    run.event = { id: eventForStage(run, cleared), stage: cleared, resolved: null };
+  } else enterPrepare(run);
+}
+export function chooseEvent(run, choiceId) {
+  return eventApplyChoice(run, choiceId, { addItem, upgradeItem });
+}
+export function leaveEvent(run) {
+  if (!eventLeave(run)) return false;
+  enterPrepare(run);
+  return true;
 }
 export function selectReward(run, type) {
   if (run.phase !== 'reward' || !rewardChoices(run).includes(type)) return false;
@@ -1214,7 +1370,7 @@ export function advanceStory(run) {
     run.phase = 'complete';
   } else if (['reveal', 'midpoint'].includes(finished)) run.phase = 'rest';
   else if (finished === 'proof') run.phase = 'shop';
-  else run.phase = 'prepare';
+  else enterPrepare(run);
   return true;
 }
 export function shopChoices(run) {
@@ -1255,7 +1411,7 @@ export function buy(run, type) {
 }
 export function leaveShop(run) {
   if (run.phase !== 'shop') return false;
-  run.phase = 'prepare';
+  enterPrepare(run);
   return true;
 }
 export function rerollShop(run) {
@@ -1272,7 +1428,7 @@ export function upgradeCost(item) {
   return 20 + (item?.level || 0) * 15;
 }
 export function upgradeItem(run, uid, free = false) {
-  if (!['prepare', 'shop', 'rest', 'reward'].includes(run.phase)) return false;
+  if (!['prepare', 'shop', 'rest', 'reward'].includes(run.phase) && !(free && run.phase === 'event')) return false;
   const i = run.items.find((i) => i.uid === uid);
   if (!i || ITEMS[i.type].kind === 'consumable' || i.level >= 3) return false;
   const cost = upgradeCost(i);
@@ -1290,7 +1446,11 @@ export function sellItem(run, uid) {
     return false;
   run.gold += Math.max(1, Math.floor(ITEMS[i.type].price * 0.5) + i.level * 8);
   run.items.splice(index, 1);
+  fusionPruneReady(run);
   return true;
+}
+export function fuseItems(run, aUid, bUid) {
+  return fusionApply(run, aUid, bUid);
 }
 export function restRefinementTargets(run) {
   const stats = buildStats(run),
@@ -1311,7 +1471,7 @@ export function rest(run, choice) {
     run.hp = Math.min(run.maxHp, run.hp + 20);
   }
   if (run.stage === 9) setScene(run, 'boss');
-  else run.phase = 'prepare';
+  else enterPrepare(run);
   return true;
 }
 function validFighter(f) {
@@ -1525,6 +1685,8 @@ function validEnemyBag(bag, stage, requireSignature = true) {
     if (
       !i ||
       !ITEMS[i.type] ||
+      ITEMS[i.type].eventOnly ||
+      ITEMS[i.type].fused ||
       typeof i.uid !== 'string' ||
       !/^e[1-9][0-9]*-[1-9][0-9]*$/.test(i.uid) ||
       ids.has(i.uid) ||
@@ -1583,6 +1745,7 @@ function validFighterSources(f, bag) {
   if (
     f.weapon.uid !== stats.weapon?.uid ||
     f.weapon.id !== stats.weapon?.type ||
+    f.weapon.level !== stats.weapon?.level ||
     f.weapon.damage !== ITEMS[f.weapon.id]?.damage ||
     f.weapon.interval !== ITEMS[f.weapon.id]?.interval
   )
@@ -1591,6 +1754,7 @@ function validFighterSources(f, bag) {
     weapons.some(
       (w) =>
         equippedWeapons.get(w.uid)?.type !== w.id ||
+        equippedWeapons.get(w.uid)?.level !== w.level ||
         w.damage !== ITEMS[w.id]?.damage ||
         w.interval !== ITEMS[w.id]?.interval,
     ) ||
@@ -1695,7 +1859,7 @@ function validContracts(contracts) {
 function validBattle(r, requireSignature = true) {
   const b = r.battle,
     limit = battleTimeLimit(r),
-    expectedEnemyHp = enemyContractHp(r.stage, r.contracts);
+    expectedEnemyHp = enemyContractHp(r.stage, r.contracts, roadForStage(r, r.stage));
   if (
     !b ||
     b.version !== 3 ||
@@ -1748,6 +1912,18 @@ function validBattle(r, requireSignature = true) {
     b.enemyShield !== b.rival.shield
   )
     return false;
+  if (requireSignature) {
+    const expectedLoadout = enemyLoadout(r),
+      expectedWeaponLevels = new Map(
+        expectedLoadout.items.filter((i) => ITEMS[i.type]?.kind === 'weapon').map((i) => [i.uid, i.level]),
+      ),
+      savedWeapons = b.enemyLoadout.items.filter((i) => ITEMS[i.type]?.kind === 'weapon');
+    if (
+      savedWeapons.length !== expectedWeaponLevels.size ||
+      savedWeapons.some((w) => expectedWeaponLevels.get(w.uid) !== w.level)
+    )
+      return false;
+  }
   return true;
 }
 export function validateRun(r) {
@@ -1757,6 +1933,8 @@ export function validateRun(r) {
       r.version !== VERSION ||
       !validDeliveryReceipt(r) ||
       !validContracts(r.contracts) ||
+      !eventValidateState(r) ||
+      !roadValidateState(r) ||
       !Array.isArray(r.items) ||
       r.items.length > 160 ||
       !Number.isInteger(r.stage) ||
@@ -1767,8 +1945,8 @@ export function validateRun(r) {
       r.hp < 0 ||
       r.hp > r.maxHp ||
       !Number.isFinite(r.maxHp) ||
-      r.maxHp < 140 ||
-      r.maxHp > 194 ||
+      r.maxHp < 140 + EVENT_MAX_HP_BOUNDS.min ||
+      r.maxHp > 194 + EVENT_MAX_HP_BOUNDS.max + roadMaxHpCeiling(r) ||
       !Number.isFinite(r.gold) ||
       r.gold < 0 ||
       !Array.isArray(r.battles) ||
@@ -1781,7 +1959,9 @@ export function validateRun(r) {
     )
       return false;
     if (
-      !['story', 'prepare', 'combat', 'reward', 'shop', 'rest', 'complete', 'defeat'].includes(r.phase) ||
+      !['story', 'fork', 'prepare', 'combat', 'reward', 'shop', 'rest', 'event', 'complete', 'defeat'].includes(
+        r.phase,
+      ) ||
       !r.items.some((i) => ITEMS[i?.type]?.kind === 'weapon')
     )
       return false;
@@ -1799,7 +1979,10 @@ export function validateRun(r) {
         !(typeof i.rot === 'boolean' || (Number.isInteger(i.rot) && i.rot >= 0 && i.rot < 4)) ||
         !Number.isInteger(i.level) ||
         i.level < 0 ||
-        i.level > 3
+        i.level > 3 ||
+        (ITEMS[i.type].evolveWins > 0
+          ? !Number.isInteger(i.wins) || i.wins < 0 || i.wins >= ITEMS[i.type].evolveWins
+          : i.wins !== undefined)
       )
         return false;
       seen.add(i.uid);
@@ -1813,6 +1996,7 @@ export function validateRun(r) {
         occupied.add(key);
       }
     }
+    if (!fusionValidateState(r)) return false;
     if (
       r.phase === 'story' &&
       (!SCENES[r.scene] ||

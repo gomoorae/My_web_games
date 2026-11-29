@@ -50,9 +50,9 @@
   },
   {
     "title": "마지막 표행",
-    "description": "보따리에 무기와 비급을 배치해 초식을 연결하는 무협 로그라이크. 다섯 무기 계열, 60종 아이템과 열 번의 고비. 적마다 다른 고유 기물에 대비하고, 표국 장부에 기록과 자금을 쌓아 새 시작 구성과 위기 계약을 여세요.",
+    "description": "보따리에 무기와 비급을 배치해 초식을 연결하는 무협 로그라이크. 다섯 무기 계열, 60종 아이템과 열 번의 고비. 길 위의 기연과 갈림길에서 선택하고, 무기와 보조품을 맞대어 합일 무기를 발견하세요. 표국 장부에 기록과 자금이 쌓입니다.",
     "thumbnail": "thumbs/last-delivery.jpg",
-    "url": "games/last-delivery/?v=1.12.0",
+    "url": "games/last-delivery/?v=1.13.0",
     "category": "ROGUELIKE · 무협 보따리",
     "detail": "MOUSE + TOUCH"
   },

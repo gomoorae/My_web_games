@@ -727,7 +727,7 @@ test('each base family grants the +80 first-clear bonus once across primary and 
   assert.doesNotMatch(h.app.innerHTML, /위기 계약 3종/);
   assert.equal(h.savedProfile().funds, 500);
   assert.equal(h.savedProfile().kits.saber.clears, 1);
-  assert.match(h.app.innerHTML, /v1\.12\.0/);
+  assert.match(h.app.innerHTML, /v1\.13\.0/);
 });
 
 test('build, index, and export wire profile.mjs and ledger.css in proper order', () => {
@@ -735,12 +735,12 @@ test('build, index, and export wire profile.mjs and ledger.css in proper order',
   const indexSrc = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   const exportSrc = readFileSync(new URL('../export.mjs', import.meta.url), 'utf8');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '1.12.0');
-  assert.match(buildSrc, /Last Delivery v1\.12\.0/);
+  assert.equal(pkg.version, '1.13.0');
+  assert.match(buildSrc, /Last Delivery v1\.13\.0/);
   assert.ok(buildSrc.indexOf("'profile.mjs'") > buildSrc.indexOf("'engine.mjs'"));
   assert.ok(buildSrc.indexOf("'profile.mjs'") < buildSrc.indexOf("'app.mjs'"));
-  assert.match(indexSrc, /href="ledger\.css\?v=1\.12\.0"/);
-  assert.match(indexSrc, /src="game\.js\?v=1\.12\.0"/);
+  assert.match(indexSrc, /href="ledger\.css\?v=1\.13\.0"/);
+  assert.match(indexSrc, /src="game\.js\?v=1\.13\.0"/);
   assert.ok(exportSrc.includes("'ledger.css'"));
   assert.match(exportSrc, /ledger/);
 });

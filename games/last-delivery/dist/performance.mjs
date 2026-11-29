@@ -1,4 +1,4 @@
-import { ITEMS } from './data.mjs';
+import { ITEMS, kitBase } from './data.mjs';
 import { buildStats, inBag } from './engine.mjs';
 
 // Numeric presentation of the same pre-mitigation rules used by the battle
@@ -96,7 +96,13 @@ function perfItem(run, item, stats) {
     .map((uid) => run.items.find((i) => i.uid === uid))
     .filter(Boolean)
     .map((i) => ({ uid: i.uid, type: i.type, name: ITEMS[i.type].name, level: i.level || 0 }));
-  const context = active
+  const evolveLeft = d.evolveWins > 0 ? Math.max(1, d.evolveWins - (item.wins || 0)) : 0,
+    evolveTarget = evolveLeft ? ITEMS[d.evolveByKit?.[kitBase(run.kit)]]?.name || '계열 2등급 무기' : '';
+  const context = evolveLeft
+    ? inBag(item)
+      ? `보따리 장착 중 · 앞으로 ${evolveLeft}승 후 ${evolveTarget}(으)로 변화`
+      : `창고 보관 중 · 보따리에 넣어야 승수가 올라감 (앞으로 ${evolveLeft}승)`
+    : active
     ? artSupport
       ? `무공 ${targetCount}개 연결 · ${hasSharedContribution ? '공통 능력치 합산' : '각 무공에 아래 보너스 적용'}`
       : weaponSupport
@@ -270,6 +276,17 @@ function perfItem(run, item, stats) {
         poisonPower: ['중독 피해 증가', '%', 100],
       },
       aliases = { leech: 'lifesteal', energy: 'energyRegen', skillDamage: 'artPower' };
+    if (evolveLeft)
+      metrics.push(
+        perfMetric(
+          'evolveLeft',
+          '변화까지 남은 승수',
+          evolveLeft,
+          '승',
+          0,
+          '보따리에 넣은 채 전투에서 이길 때마다 1승 줄어듭니다.',
+        ),
+      );
     for (const [raw, value] of Object.entries(d.bonuses || {})) {
       const key = aliases[raw] || raw,
         m = meta[key],

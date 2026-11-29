@@ -2,6 +2,18 @@ import { ITEMS, KITS, kitBase } from '../dist/data.mjs';
 import * as E from '../dist/engine.mjs';
 import { expansionOptions, expandBag } from '../dist/expansion.mjs';
 import { pathToFileURL } from 'node:url';
+import { roadSideForStage } from '../dist/roads.mjs';
+import { fusionReadyPairs } from '../dist/fusion.mjs';
+// Optional experiment flags (default policy is unchanged): --side takes every side road, --fuse fuses whenever a pair is ready.
+const balanceTakeSide = process.argv.includes('--side'),
+  balanceFuse = process.argv.includes('--fuse');
+function balanceRoad(r) {
+  return balanceTakeSide ? roadSideForStage(r.seed, r.stage) : 'main';
+}
+function balanceFuseReady(r) {
+  if (!balanceFuse) return;
+  for (const [a, b] of fusionReadyPairs(r).map((p) => (Array.isArray(p) ? p : [p.weapon?.uid ?? p.weaponUid, p.support?.uid ?? p.supportUid]))) E.fuseItems(r, a, b);
+}
 export function score(type, tag) {
   const d = ITEMS[type],
     b = d.bonuses || {};
@@ -96,6 +108,7 @@ export function campaign(kit, seed) {
       continue;
     }
     if (r.phase === 'prepare') {
+      balanceFuseReady(r);
       arrangeRun(r);
       const s = E.buildStats(r);
       if (r.gold >= E.upgradeCost(s.weapon) && s.weapon.level < (r.stage >= 6 ? 3 : 2)) E.upgradeItem(r, s.weapon.uid);
@@ -132,6 +145,15 @@ export function campaign(kit, seed) {
     }
     if (r.phase === 'rest') {
       E.rest(r, restDecision(r));
+      continue;
+    }
+    if (r.phase === 'event') {
+      E.chooseEvent(r, 'pass');
+      E.leaveEvent(r);
+      continue;
+    }
+    if (r.phase === 'fork') {
+      E.chooseRoad(r, balanceRoad(r));
       continue;
     }
   }
@@ -281,6 +303,7 @@ export function multipleCampaign(kit, seed) {
       continue;
     }
     if (r.phase === 'prepare') {
+      balanceFuseReady(r);
       arrangeMultipleRun(r);
       const s = E.buildStats(r);
       maxWeapons = Math.max(maxWeapons, s.weapons.length);
@@ -306,6 +329,15 @@ export function multipleCampaign(kit, seed) {
     }
     if (r.phase === 'rest') {
       E.rest(r, restDecision(r));
+      continue;
+    }
+    if (r.phase === 'event') {
+      E.chooseEvent(r, 'pass');
+      E.leaveEvent(r);
+      continue;
+    }
+    if (r.phase === 'fork') {
+      E.chooseRoad(r, balanceRoad(r));
       continue;
     }
   }

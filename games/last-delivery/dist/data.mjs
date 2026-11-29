@@ -1,4 +1,4 @@
-// All battle values are data driven; inventory icon indices map to four 4×4 atlases.
+// All battle values are data driven; inventory icon indices map to five 4×4 atlases.
 export const VERSION=2;
 const item=(id,name,kind,tag,w,h,icon,price,rarity,short,desc,extra={})=>({id,name,kind,tag,w,h,icon,price,rarity,short,desc,color:kind==='weapon'?'jade':kind==='art'?'blue':kind==='inner'?'purple':kind==='consumable'?'red':'sand',...extra});
 export const ITEMS={
@@ -65,7 +65,18 @@ export const ITEMS={
  commandtoken:item('commandtoken','적운 군령패','support','any',1,1,60,0,2,'보따리 · 3타마다 무기 강공 ×1.5','보따리에 넣으면 보유자의 무기 공격 중 세 번째마다 강공이 나가 피해가 1.5배가 된다. 강공 직전에는 강공 준비 알림이 뜬다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,heavyEvery:3,heavyMultiplier:1.5}),
  executionwrit:item('executionwrit','처형령','support','any',1,1,61,0,2,'보따리 · 기혈 35% 이하 대상 피해 ×1.4','보따리에 넣으면 기혈이 35% 이하인 상대에게 가하는 무기 공격과 무공의 피해가 1.4배가 된다. 무공 자체의 마무리 배율과 곱해진다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,executeThreshold:.35,executeMultiplier:1.4}),
  qidrainseal:item('qidrainseal','흡공부','support','any',1,1,62,0,2,'보따리 · 무공 적중 시 상대 내공 −1.5','보따리에 넣으면 보유자의 무공이 적중할 때마다 상대 내공을 1.5 소모시킨다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,qiDrain:1.5}),
- sealedmanual:item('sealedmanual','적운비전(봉인)','support','any',2,2,63,0,3,'보따리 · 기혈 50% 이하 시 각성','평소에는 효과가 없으나, 보유자의 기혈이 50% 이하가 되는 순간 한 번 깨어나 전투가 끝날 때까지 공격 속도 +20%, 피해 +10%를 얻고 내공을 가득 채운다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,awakenThreshold:.5,awakenBonuses:{speed:.2,damage:.1},awakenFullEnergy:true})
+ sealedmanual:item('sealedmanual','적운비전(봉인)','support','any',2,2,63,0,3,'보따리 · 기혈 50% 이하 시 각성','평소에는 효과가 없으나, 보유자의 기혈이 50% 이하가 되는 순간 한 번 깨어나 전투가 끝날 때까지 공격 속도 +20%, 피해 +10%를 얻고 내공을 가득 채운다. 인접 조건은 없다.',{global:true,target:'any',enemyOnly:true,awakenThreshold:.5,awakenBonuses:{speed:.2,damage:.1},awakenFullEnergy:true}),
+ rustyblade:item('rustyblade','녹슨 검','support','any',1,2,0,4,1,'보따리 · 3승 후 계열 2등급 무기','전투 효과는 없다. 보따리에 넣은 채 전투에서 3번 이기면 내 계열의 2등급 무기로 바뀐다.',{global:true,target:'any',bonuses:{},eventOnly:true,iconMuted:true,evolveWins:3,evolveByKit:{sword:'moonblade',saber:'bloodsaber',spear:'dragonlance',dart:'needles',fist:'jadeglove'}}),
+ meteorblade:item('meteorblade','유성쾌검','weapon','sword',1,3,64,42,2,'검 · 합일 · 바람 같은 쾌검','1.6초마다 9 피해. 빠른 검격으로 틈을 파고든다. 청강검과 비단검대의 합일.',{damage:9,interval:1.6,fx:'sword',fused:true}),
+ demonsaber:item('demonsaber','참마도','weapon','saber',2,3,65,42,2,'도 · 합일 · 벼려 낸 강도','3초마다 23 피해. 적 방어력 2를 무시한다. 패왕도와 숫돌의 합일.',{damage:23,interval:3,pierce:2,fx:'saber',fused:true}),
+ armybreaker:item('armybreaker','파군창','weapon','spear',1,4,66,43,2,'창 · 합일 · 진형을 꿰는 창','2.7초마다 17 피해. 적 방어력 5를 무시한다. 백랍창과 창미술의 합일.',{damage:17,interval:2.7,pierce:5,fx:'spear',fused:true}),
+ venomdarts:item('venomdarts','천독비도','weapon','dart',2,2,67,42,2,'암기 · 합일 · 네 발의 독비도','2.6초마다 3 피해의 비도를 네 발 던진다. 적중마다 중독 1중첩을 쌓는다. 비도갑과 독낭의 합일.',{damage:3,hits:4,interval:2.6,poison:1,fx:'dart',fused:true}),
+ springfist:item('springfist','회춘권갑','weapon','fist',2,2,68,48,2,'권 · 합일 · 기혈을 되살리는 권','1.7초마다 10 피해. 기본 공격으로 준 피해의 12%를 체력으로 회복한다. 철권갑과 약초함의 합일.',{damage:10,interval:1.7,lifesteal:.12,fx:'palm',fused:true}),
+ moonflash:item('moonflash','월광쾌검','weapon','sword',1,3,69,72,3,'검 · 합일 · 달빛 치명타','1.6초마다 9 피해. 치명타 확률 +35%. 월영검과 백호패의 합일.',{damage:9,interval:1.6,crit:.35,fx:'moon-thrust',fused:true}),
+ bloodfiend:item('bloodfiend','혈마도','weapon','saber',2,3,70,70,3,'도 · 합일 · 깊은 출혈과 흡기','2.7초마다 16 피해와 출혈 4중첩. 기본 공격으로 준 피해의 8%를 체력으로 회복한다. 혈조도와 혈옥매듭의 합일.',{damage:16,interval:2.7,bleed:4,lifesteal:.08,fx:'blood-river',fused:true}),
+ risingdragon:item('risingdragon','승룡창','weapon','spear',1,4,71,64,3,'창 · 합일 · 철갑을 뚫는 승룡','2.9초마다 25 피해. 적 방어력 6을 무시한다. 용린창과 숫돌의 합일.',{damage:25,interval:2.9,pierce:6,fx:'armor-break',fused:true}),
+ firerain:item('firerain','화우침갑','weapon','dart',2,2,72,72,3,'암기 · 합일 · 독과 불의 침우','2.8초마다 2 피해의 침 다섯 발. 적중마다 중독 1중첩과 화상 1중첩을 쌓는다. 폭우침갑과 화유병의 합일.',{damage:2,hits:5,interval:2.8,poison:1,burn:1,fx:'venom-rain',fused:true}),
+ jadehand:item('jadehand','벽옥신수','weapon','fist',2,2,73,74,3,'권 · 합일 · 기혈을 빨아들이는 신수','1.7초마다 11 피해. 기본 공격으로 준 피해의 20%를 체력으로 회복한다. 청옥수와 용아편의 합일.',{damage:11,interval:1.7,lifesteal:.2,fx:'serene-palm',fused:true})
 };
 // Footprints are an assembly language, not rarity decoration. Keep each item's
 // occupied-cell budget while giving related gear complementary edges and slots.
@@ -108,7 +119,15 @@ const ITEM_FOOTPRINTS={
  ginseng:{w:1,h:3,shapeName:'장형'},
  explosive:{w:2,h:2,shapeName:'정방형'},
  toxicbottle:{shape:['11','10'],shapeName:'모서리'},
- revitalizer:{shape:['10','11'],shapeName:'모서리'}
+ revitalizer:{shape:['10','11'],shapeName:'모서리'},
+ demonsaber:{shape:['10','10','11'],shapeName:'긴 ㄴ자'},
+ venomdarts:{shape:['111','010'],shapeName:'양쪽 홈'},
+ springfist:{shape:['11','10'],shapeName:'모서리'},
+ moonflash:{shape:['01','01','11'],shapeName:'갈고리'},
+ bloodfiend:{shape:['100','111'],shapeName:'긴 ㄴ자'},
+ risingdragon:{shape:['11','10','10','11'],shapeName:'긴 받침'},
+ firerain:{shape:['101','111'],shapeName:'ㄷ자'},
+ jadehand:{w:2,h:2,shapeName:'정방형'}
 };
 for(const [id,profile] of Object.entries(ITEM_FOOTPRINTS)){
  const d=ITEMS[id];Object.assign(d,profile);
@@ -204,7 +223,7 @@ export const ENEMIES=[
 ];
 export const STORY_VERSION=1;
 export const DELIVERY_CONTRACT=Object.freeze({version:1,total:200,advance:30,balance:170,payer:'청하상회',receiver:'청하성 구휼소',guarantor:'만복'});
-export const LEDGER_REWARDS=Object.freeze({clearBalance:DELIVERY_CONTRACT.balance,contractBonus:40,kitFirstClearBonus:80,defeatPerBattle:6,kitUnlockCost:150});
+export const LEDGER_REWARDS=Object.freeze({clearBalance:DELIVERY_CONTRACT.balance,contractBonus:40,kitFirstClearBonus:80,roadBonus:5,fusionDiscoveryBonus:20,defeatPerBattle:6,kitUnlockCost:150});
 const storyPage=(id,who,art,location,time,beat,text,extra={})=>({id,who,portrait:({연우:0,소연:1,만복:2,진백:4,곽진:4})[who]??0,art,location,time,beat,text,...extra});
 export const SCENES={
  opening:[
@@ -292,5 +311,42 @@ export const SCENE_SUMMARIES={
 export const ROUTE=['산길','나루','주막','대숲','검문소','폐역참','제방','창고','성문','곽진'];
 export const SHOP_STAGES=[2,5,8];
 export const REST_STAGES=[3,6,9];
+export const EVENT_STAGES=[1,4,7];
+const eventEntry=(id,title,body,choices,extra={})=>({id,title,body,choices,...extra});
+export const EVENTS={
+ elder:eventEntry('elder','상처 입은 노객','길가 바위 아래에 피를 흘리는 늙은 협객이 기대어 있다. 붉은 깃발을 든 무리에게 쫓기다 다리를 다친 모양이다. 발소리가 멀지 않은 곳에서 들려온다.',[{id:'carry',mark:'義',label:'업고 간다 — 기혈 −18, 2등급 무공 1개',hint:'내 계열의 갖지 않은 2등급 무공 우선, 없으면 공통 2등급 무공',hpCost:18,grantPool:'familyArt2',result:'노객을 업고 샛길로 빠져나오자 숨이 턱까지 찼지만, 그는 고맙다며 품속의 비급 한 권을 건넸다.'},{id:'medicine',mark:'藥',label:'금창약을 건넨다 — 금창약 1개 소모, 최대 기혈 +12, 기혈 +12',hint:'금창약을 지니고 있어야 선택할 수 있다',consumeItem:'medicine',maxHpDelta:12,hpGain:12,result:'노객이 약을 바르고 한숨을 돌린 뒤, 기혈을 추스르는 호흡 한 구절을 일러 주었다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'연우는 보따리 끈을 고쳐 매고 말없이 지나갔다.'}]),
+ gamble:eventEntry('gamble','주막 투전판','길목 주막의 낡은 탁자 둘레로 장사꾼과 행객들이 모여 주사위를 굴리고 있다. 판을 잡은 사내가 연우의 허리춤을 보더니 빈자리를 턱으로 가리킨다.',[{id:'bet20',mark:'賭',label:'20은전을 건다 — 50% 확률로 45은전(실패 시 20은전 상실)',costGold:20,chance:.5,winGold:45,winResult:'주사위가 원하는 눈으로 멈추자, 사내가 혀를 차며 45은전을 밀어 주었다.',loseResult:'주사위가 빗나가자 사내가 웃으며 20은전을 쓸어 갔다.'},{id:'bet40',mark:'賭',label:'40은전을 건다 — 50% 확률로 90은전(실패 시 40은전 상실)',costGold:40,chance:.5,winGold:90,winResult:'큰 판에서 눈이 맞아떨어져 90은전을 챙겨 들고 자리를 일어섰다.',loseResult:'마지막 주사위가 어긋나며 판돈 40은전이 그대로 날아갔다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'연우는 시끄러운 주막을 등지고 다시 길에 올랐다.'}]),
+ rusty:eventEntry('rusty','녹슨 검','무너진 돌담 틈에 붉은 녹이 두껍게 슨 검 한 자루가 꽂혀 있다. 날은 무디고 손잡이 끈도 삭았지만, 검신의 무게만큼은 범상치 않다.',[{id:'take',mark:'劍',label:'줍는다 — 녹슨 검 획득(보따리에 두고 3승 시 계열 2등급 무기)',grantItem:'rustyblade',result:'녹슨 검을 뽑아 짐에 얹었다. 싸움을 거듭하다 보면 녹 아래 숨은 날이 드러날지도 모른다.'},{id:'scrap',mark:'鐵',label:'고철로 판다 — 은전 +8',goldGain:8,result:'지나가던 엿장수에게 녹슨 쇠를 넘기고 은전 8개를 받았다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'쓸모없는 짐을 늘릴 여유는 없다. 검을 그대로 두고 발걸음을 옮겼다.'}],{maxStage:4}),
+ smith:eventEntry('smith','떠돌이 대장장이','길가 빈터에 작은 화덕을 피워 놓은 대장장이가 쇠를 두드리고 있다. 지나는 나그네의 무기를 손봐 주며 노잣돈을 버는 모양이다.',[{id:'forge',mark:'鍛',label:'무기를 맡긴다 — 25은전, 가장 낮은 단계 무기 1개 +1단계',costGold:25,upgradeKind:'weapon',result:'대장장이가 화덕에 날을 달구고 벼려 내자 무기의 손맛이 한결 묵직해졌다.'},{id:'stone',mark:'石',label:'숫돌을 산다 — 10은전, 숫돌 1개',costGold:10,grantItem:'stone',result:'은전 10개를 치르고 결이 고운 숫돌 하나를 챙겼다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'망치 소리를 뒤로하고 서둘러 길을 재촉했다.'}]),
+ shrine:eventEntry('shrine','폐사당','잡초가 허리까지 자란 작은 사당 안, 금빛이 벗겨진 불상이 조용히 서 있다. 향로에는 식은 재가 남아 있고, 불상 뒤 어둠 속에 낡은 궤짝 하나가 보인다.',[{id:'incense',mark:'香',label:'향을 올린다 — 10은전, 최대 기혈 +10, 기혈 +10',costGold:10,maxHpDelta:10,hpGain:10,result:'시주함에 은전을 넣고 향을 피우자, 묵은 피로가 가시며 숨결이 차분해졌다.'},{id:'chest',mark:'匣',label:'불상 뒤 궤짝을 연다 — 60% 확률로 2등급 보조품 1개, 40% 확률로 기혈 −22',chance:.6,grantPool:'support2',failHpCost:22,winResult:'먼지 쌓인 궤짝 안에서 쓸 만한 보조품 하나를 찾아냈다.',loseResult:'뚜껑을 열자 숨겨 둔 독침이 튀어나와 팔을 스치고 지나갔다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'낡은 사당에 고개만 숙이고 발길을 돌렸다.'}]),
+ herbalist:eventEntry('herbalist','약초꾼','약초 바구니를 가득 멘 약초꾼이 가파른 비탈 아래서 숨을 고르고 있다. 연우의 행색을 보더니 약값이 있으면 상처를 봐주겠다고 말을 건넨다.',[{id:'heal',mark:'藥',label:'치료를 받는다 — 15은전, 최대 기혈의 40% 회복',costGold:15,healRatio:.4,result:'약초꾼이 갓 찧은 약초를 붙여 주자 쓰리던 상처가 눈에 띄게 가라앉았다.'},{id:'carry',mark:'荷',label:'짐을 들어 준다 — 기혈 −10, 금창약 1개 + 청독산 1개',hpCost:10,grantItems:['medicine','antidote'],result:'비탈 너머까지 바구니를 옮겨 주느라 진이 빠졌지만, 약초꾼이 약 두 봉지를 답례로 건넸다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'약초꾼에게 짧게 인사를 남기고 갈 길을 갔다.'}]),
+ hermit:eventEntry('hermit','은거 고수','물안개 낀 바위 위에서 백발의 노인이 나뭇가지로 허공을 긋고 있다. 지나가던 연우의 걸음을 멈춰 세우더니, 한 수 겨뤄 보겠느냐고 조용히 묻는다.',[{id:'lesson',mark:'武',label:'초식을 청한다 — 최대 기혈 −12, 가장 낮은 단계 무공 1개 +1단계',maxHpDelta:-12,upgradeKind:'art',result:'거친 대련에 내상을 입어 기혈이 줄었지만, 막혀 있던 초식의 흐름이 트였다.'},{id:'breathe',mark:'氣',label:'호흡을 배운다 — 20은전, 최대 기혈 +16, 기혈 +16',costGold:20,maxHpDelta:16,hpGain:16,result:'노잣돈을 올리고 단전 호흡을 익히자 몸 안에 묵직한 기운이 자리 잡았다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'연우는 정중히 포권을 하고 물안개 너머로 걸어갔다.'}]),
+ cart:eventEntry('cart','버려진 수레','바퀴가 부러진 상인 수레가 길 옆 도랑에 기울어져 있다. 덮개 아래로 약병과 자루 몇 개가 보이지만, 건너편 수풀이 묘하게 고요하다.',[{id:'search',mark:'車',label:'뒤진다 — 1~2등급 소모품 2개(서로 다름), 30% 확률로 매복 기혈 −15',grantPool:'consumable12',grantCount:2,ambushChance:.3,ambushHpCost:15,winResult:'수레 안을 재빨리 훑어 쓸 만한 소모품 두 가지를 무사히 챙겼다.',loseResult:'물건을 챙기는 순간 수풀에서 기습이 날아들어 상처를 입은 채 빠져나왔다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'함정일지 모른다는 생각에 수레를 멀리 돌아 지나갔다.'}]),
+ blackmarket:eventEntry('blackmarket','암상인','후미진 바위 그늘 아래, 검은 삿갓을 눌러쓴 사내가 작은 궤를 펼쳐 놓고 있다. 관가나 상회에서는 구할 수 없는 물건이라며 낮은 목소리로 흥정을 걸어온다.',[{id:'buy',mark:'密',label:'귀한 물건을 산다 — 30은전, 3등급 기물 1개(내 계열 무공 우선)',costGold:30,grantPool:'tier3',result:'은전 30개를 건네자 암상인이 천에 싸 둔 귀한 기물 하나를 내밀었다.'},{id:'blood',mark:'血',label:'혈단을 판다 — 최대 기혈 −15, 은전 +35',maxHpDelta:-15,goldGain:35,result:'기혈을 덜어 낸 대가로 묵직한 은전 주머니를 받아 들었다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'수상한 거래는 사양하고 그늘을 벗어났다.'}],{minStage:4}),
+ spar:eventEntry('spar','길 위의 비무','산길 한가운데서 젊은 무인이 칼집을 쥔 채 앞을 가로막는다. 원한은 없으나 강호에 나온 김에 실력을 겨뤄 보고 싶다며, 이기면 노잣돈을 내놓겠다고 말한다.',[{id:'accept',mark:'比',label:'받아들인다 — 기혈 −25, 은전 +30, 최대 기혈 +6',hpCost:25,goldGain:30,maxHpDelta:6,result:'거친 합을 주고받으며 상처를 입었지만, 무인은 약속대로 은전을 건네고 고개를 숙였다.'},{id:'pass',mark:'行',label:'그냥 지나간다 — 효과 없음',result:'지금은 표물을 옮기는 길이 먼저다. 칼을 뽑지 않고 옆으로 비켜 지나갔다.'}])
+};
+export const ROAD_STAGES=[1,2,3,4,5,6,7,8];
+const roadEntry=(id,name,mark,desc,risky,extra={})=>({id,name,mark,desc,risky,...extra});
+export const ROADS={
+ main:roadEntry('main','큰길','道','널찍한 본길을 따라 정면으로 나아간다.',false),
+ elite:roadEntry('elite','험한 샛길','險','강적이 버티고 선 험로를 뚫고 귀한 전리품을 노린다.',true,{enemyHpMultiplier:1.15,enemyWeaponLevelBonus:1,maxEnemyWeaponLevel:3,goldMultiplier:1.5,guaranteedHigherTier:true}),
+ ambush:roadEntry('ambush','야습의 지름길','襲','어둑한 샛길로 돌아 적의 빈틈을 먼저 찌른다.',false,{enemyStartDelay:2,rewardCount:2,excludeMedicineReward:true}),
+ ridge:roadEntry('ridge','고갯길','嶺','가파른 고개를 넘느라 숨이 차지만 기혈이 한결 단단해진다.',true,{hpLossRatio:.12,minHpAfterLoss:1,winMaxHpBonus:10,winHpBonus:10}),
+ market:roadEntry('market','장터길','市','번잡한 장터 언저리에서 싸우며 두둑한 노잣돈을 챙긴다.',true,{enemyHpMultiplier:1.1,goldMultiplier:1.6}),
+ spring:roadEntry('spring','약수터 길','泉','맑은 약수로 상처를 씻고 숨을 고른 뒤 길을 잇는다.',false,{healRatio:.25,goldMultiplier:0})
+};
+const fusionEntry=(result,weapon,support)=>({result,weapon,support});
+export const FUSIONS=[
+ fusionEntry('meteorblade','sword','silkwrap'),
+ fusionEntry('demonsaber','saber','stone'),
+ fusionEntry('armybreaker','spear','tassel'),
+ fusionEntry('venomdarts','darts','poison'),
+ fusionEntry('springfist','gauntlet','herbcase'),
+ fusionEntry('moonflash','moonblade','tigerseal'),
+ fusionEntry('bloodfiend','bloodsaber','redthread'),
+ fusionEntry('risingdragon','dragonlance','stone'),
+ fusionEntry('firerain','needles','oilflask'),
+ fusionEntry('jadehand','jadeglove','dragonteeth')
+];
 export const KIND_LABEL={weapon:'무기',art:'무공',inner:'심법',support:'보조품',consumable:'약품'};
 export const TAG_LABEL={sword:'검',saber:'도',spear:'창',dart:'암기',fist:'권',any:'공통'};

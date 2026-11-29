@@ -19,6 +19,9 @@ import {
   leaveShop,
   rerollShop,
   rest,
+  chooseEvent,
+  leaveEvent,
+  chooseRoad,
   advanceStory,
   upgradeItem,
   upgradeCost,
@@ -60,8 +63,10 @@ function placeAdjacent(r, i, other) {
 
 test('complete content has five distinct starter styles, sixty items and ten encounters', () => {
   assert.equal(VERSION, 2);
-  assert.equal(Object.values(ITEMS).filter((i) => !i.enemyOnly).length, 60);
+  assert.equal(Object.values(ITEMS).filter((i) => !i.enemyOnly && !i.eventOnly && !i.fused).length, 60);
   assert.equal(Object.values(ITEMS).filter((i) => i.enemyOnly).length, 4);
+  assert.equal(Object.values(ITEMS).filter((i) => i.eventOnly).length, 1);
+  assert.equal(Object.values(ITEMS).filter((i) => i.fused).length, 10);
   assert.equal(ENEMIES.length, 10);
   assert.equal(BASE_KITS.length, 5);
   assert.equal(Object.keys(KITS).length, 10);
@@ -260,6 +265,9 @@ test('seeded rewards and shops repeat for a seed, vary across runs and keep disp
   assert.equal(a.gold, before - 8);
   assert.equal(a.shopBought.length, 0);
   assert.ok(leaveShop(a));
+  assert.equal(a.phase, 'fork');
+  assert.equal(buy(a, 'medicine'), false);
+  assert.ok(chooseRoad(a, 'main'));
   assert.equal(a.phase, 'prepare');
   assert.equal(buy(a, 'medicine'), false);
 });
@@ -375,6 +383,13 @@ test('all ten encounters lead through shops, rests, six scenes and the ending wi
         } else if (r.phase === 'rest') {
           visited.push(`rest${r.stage}`);
           assert.ok(rest(r, 'heal'));
+        } else if (r.phase === 'event') {
+          visited.push(`event${r.stage}`);
+          assert.ok(chooseEvent(r, 'pass'));
+          assert.ok(leaveEvent(r));
+        } else if (r.phase === 'fork') {
+          visited.push(`fork${r.stage}`);
+          assert.ok(chooseRoad(r, 'main'));
         } else assert.fail(`unexpected phase ${r.phase}`);
       }
       assert.equal(r.cols, 6);
@@ -386,14 +401,25 @@ test('all ten encounters lead through shops, rests, six scenes and the ending wi
     assert.equal(r.battles.length, 10);
     assert.ok(validateRun(r));
     assert.deepEqual(visited, [
+      'event1',
+      'fork1',
       'shop2',
+      'fork2',
       'reveal',
       'rest3',
+      'fork3',
+      'event4',
+      'fork4',
       'shop5',
+      'fork5',
       'midpoint',
       'rest6',
+      'fork6',
+      'event7',
+      'fork7',
       'proof',
       'shop8',
+      'fork8',
       'rest9',
       'boss',
     ]);

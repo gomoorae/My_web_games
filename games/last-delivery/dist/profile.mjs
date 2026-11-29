@@ -1,5 +1,6 @@
-import { KITS, BASE_KITS, CONTRACTS, ENEMIES, LEDGER_REWARDS, kitBase } from './data.mjs';
+import { KITS, BASE_KITS, CONTRACTS, ENEMIES, LEDGER_REWARDS, FUSIONS, kitBase } from './data.mjs';
 import { createRun } from './engine.mjs';
+import { roadRiskyCount } from './roads.mjs';
 
 export const PROFILE_VERSION = 1;
 export const PROFILE_STORAGE_KEY = 'last-delivery.profile.v1';
@@ -17,6 +18,10 @@ function profileValidUnlockIds() {
   return new Set(Object.values(KITS).map((d) => d.unlock).filter(Boolean));
 }
 
+function profileValidFusionIds() {
+  return new Set(FUSIONS.map((f) => f.result));
+}
+
 export function createProfile() {
   return {
     version: PROFILE_VERSION,
@@ -26,6 +31,7 @@ export function createProfile() {
     kits: Object.fromEntries(BASE_KITS.map((k) => [k, { clears: 0, bestStage: 0, bestContracts: 0 }])),
     unlocked: [],
     settled: [],
+    fusions: [],
   };
 }
 
@@ -65,6 +71,13 @@ export function sanitizeProfile(raw) {
       settled.push(id);
     }
   }
+  const validFusions = profileValidFusionIds();
+  const fusions = [];
+  if (Array.isArray(raw.fusions)) {
+    for (const id of raw.fusions) {
+      if (typeof id === 'string' && validFusions.has(id) && !fusions.includes(id)) fusions.push(id);
+    }
+  }
   return {
     version: PROFILE_VERSION,
     funds,
@@ -73,6 +86,7 @@ export function sanitizeProfile(raw) {
     kits,
     unlocked,
     settled: settled.slice(-PROFILE_SETTLED_LIMIT),
+    fusions,
   };
 }
 
@@ -115,14 +129,22 @@ export function profileRunId(run) {
 
 export function profileExpectedPayout(run, profile = null) {
   if (!profilePlainObject(run))
-    return { outcome: null, payout: 0, firstClearBonus: 0, wonBattles: 0, contractCount: 0 };
+    return { outcome: null, payout: 0, firstClearBonus: 0, roadBonus: 0, riskyRoadCount: 0, wonBattles: 0, contractCount: 0 };
   const activeContracts = Array.isArray(run.contracts)
     ? [...new Set(run.contracts.filter((id) => typeof id === 'string' && Boolean(CONTRACTS[id])))]
     : [];
   const isComplete = run.phase === 'complete' && run.cleared === true && run.deliveryReceipt?.status !== 'legacy';
   const isDefeat = run.phase === 'defeat';
   if (!isComplete && !isDefeat)
-    return { outcome: null, payout: 0, firstClearBonus: 0, wonBattles: 0, contractCount: activeContracts.length };
+    return {
+      outcome: null,
+      payout: 0,
+      firstClearBonus: 0,
+      roadBonus: 0,
+      riskyRoadCount: 0,
+      wonBattles: 0,
+      contractCount: activeContracts.length,
+    };
   const wonBattles = Array.isArray(run.battles)
     ? Math.min(ENEMIES.length, run.battles.filter((b) => b?.status === 'won').length)
     : isComplete
@@ -139,13 +161,17 @@ export function profileExpectedPayout(run, profile = null) {
       firstClearBonus = LEDGER_REWARDS.kitFirstClearBonus;
     }
   }
+  const riskyRoadCount = isComplete ? roadRiskyCount(run) : 0;
+  const roadBonus = isComplete ? riskyRoadCount * LEDGER_REWARDS.roadBonus : 0;
   const payout = isComplete
-    ? LEDGER_REWARDS.clearBalance + activeContracts.length * LEDGER_REWARDS.contractBonus + firstClearBonus
+    ? LEDGER_REWARDS.clearBalance + activeContracts.length * LEDGER_REWARDS.contractBonus + firstClearBonus + roadBonus
     : wonBattles * LEDGER_REWARDS.defeatPerBattle;
   return {
     outcome: isComplete ? 'complete' : 'defeat',
     payout,
     firstClearBonus,
+    roadBonus,
+    riskyRoadCount,
     wonBattles,
     contractCount: activeContracts.length,
   };
@@ -160,6 +186,8 @@ export function profileSettleRun(profile, run) {
       alreadySettled: false,
       payout: 0,
       firstClearBonus: 0,
+      roadBonus: 0,
+      riskyRoadCount: 0,
       newlyUnlocked: [],
       outcome: null,
       runId: '',
@@ -175,6 +203,8 @@ export function profileSettleRun(profile, run) {
       alreadySettled: Boolean(runId),
       payout: info.payout,
       firstClearBonus: info.firstClearBonus,
+      roadBonus: info.roadBonus,
+      riskyRoadCount: info.riskyRoadCount,
       newlyUnlocked: [],
       outcome: info.outcome,
       runId,
@@ -208,6 +238,7 @@ export function profileSettleRun(profile, run) {
     },
     unlocked: [...clean.unlocked],
     settled: [...clean.settled, runId].slice(-PROFILE_SETTLED_LIMIT),
+    fusions: [...clean.fusions],
   };
   const newlyUnlocked = !wasContractsUnlocked && isComplete ? ['contracts'] : [];
   return {
@@ -215,6 +246,8 @@ export function profileSettleRun(profile, run) {
     alreadySettled: false,
     payout: info.payout,
     firstClearBonus: info.firstClearBonus,
+    roadBonus: info.roadBonus,
+    riskyRoadCount: info.riskyRoadCount,
     newlyUnlocked,
     outcome: info.outcome,
     runId,
@@ -237,8 +270,29 @@ export function profilePurchaseUnlock(profile, unlockId) {
     kits: Object.fromEntries(BASE_KITS.map((k) => [k, { ...clean.kits[k] }])),
     unlocked: [...clean.unlocked, entry.id],
     settled: [...clean.settled],
+    fusions: [...clean.fusions],
   };
   return { ok: true, entry, profile: next };
+}
+
+export function profileRecordFusion(profile, resultId) {
+  const clean = sanitizeProfile(profile);
+  const recipe = FUSIONS.find((f) => f.result === resultId) || null;
+  if (!recipe || clean.fusions.includes(resultId)) {
+    return { discovered: false, bonus: 0, recipe, profile: clean };
+  }
+  const bonus = LEDGER_REWARDS.fusionDiscoveryBonus;
+  const next = {
+    ...clean,
+    funds: clean.funds + bonus,
+    totalEarned: clean.totalEarned + bonus,
+    runs: { ...clean.runs },
+    kits: Object.fromEntries(BASE_KITS.map((k) => [k, { ...clean.kits[k] }])),
+    unlocked: [...clean.unlocked],
+    settled: [...clean.settled],
+    fusions: [...clean.fusions, resultId],
+  };
+  return { discovered: true, bonus, recipe, profile: next };
 }
 
 export function profileCanStartRun(profile, kit, contracts = []) {
@@ -269,6 +323,7 @@ export function profileStartRun(profile, kit, contracts = [], seed = Date.now())
     kits: Object.fromEntries(BASE_KITS.map((k) => [k, { ...clean.kits[k] }])),
     unlocked: [...clean.unlocked],
     settled: [...clean.settled],
+    fusions: [...clean.fusions],
   };
   return { ok: true, run, profile: next };
 }

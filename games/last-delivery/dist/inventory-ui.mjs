@@ -36,10 +36,13 @@ export function renderConnectionReadout(run, stats, relations, focusUid) {
   if (!chosen)
     return `<div class="connection-overview"><strong>발동 중인 인접 연결 ${relations.length}개</strong><span>빛나는 접촉면이 실제 연결이야. 물건을 선택하면 상대와 효과를 볼 수 있어.</span></div>`;
   const d = ITEMS[chosen.type],
-    inactive = stats.inactive.find((i) => i.uid === focusUid);
+    inactive = stats.inactive.find((i) => i.uid === focusUid),
+    evolveLeft = d.evolveWins > 0 ? Math.max(1, d.evolveWins - (chosen.wins || 0)) : 0;
   if (!inBag(chosen))
-    return `<div class="connection-overview"><strong>${d.name} · 창고 보관 중</strong><span>보따리에 배치하면 연결과 효과를 확인할 수 있어.</span></div>`;
+    return `<div class="connection-overview"><strong>${d.name} · 창고 보관 중</strong><span>${evolveLeft ? `보따리에 넣은 채 전투에서 이겨야 승수가 올라가. (앞으로 ${evolveLeft}승)` : '보따리에 배치하면 연결과 효과를 확인할 수 있어.'}</span></div>`;
   if (!own.length) {
+    if (evolveLeft)
+      return `<div class="connection-overview"><strong>${d.name} · 앞으로 ${evolveLeft}승</strong><span>전투 효과는 없지만 보따리에 둔 채 전투에서 이기면 승수가 쌓여.</span></div>`;
     const reason =
       inactive?.reason ||
       (d.global || d.kind === 'inner'

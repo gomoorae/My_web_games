@@ -673,6 +673,24 @@
   .rest-option p {
     font-size: 12px;
   }
+  .event-art {
+    height: 120px;
+  }
+  .event-option > span {
+    font-size: 22px;
+  }
+  .event-option h3 {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .road-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .road-card {
+    padding: 14px 12px;
+    gap: 10px;
+  }
   .result-banner {
     padding: 15px;
   }
@@ -994,6 +1012,21 @@
   }
   .bag-piece .single-content .name {
     font-size: 7px;
+  }
+  .event-option {
+    padding: 13px 10px;
+    gap: 10px;
+  }
+  .event-option h3 {
+    font-size: 14px;
+  }
+  .road-card {
+    padding: 12px 10px;
+    gap: 9px;
+  }
+  .road-desc,
+  .road-effect {
+    font-size: 11px;
   }
 }
 

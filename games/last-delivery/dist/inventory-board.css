@@ -88,6 +88,26 @@
 .bag-piece.inactive .bag-piece-cell {
   border-color: #b77c68;
 }
+.bag-grid .bag-piece.fusion-ready {
+  z-index: 5;
+}
+.bag-piece.fusion-ready .bag-piece-cell {
+  border-color: #f3c85c;
+  background: #f3e4bb;
+  filter: drop-shadow(0 0 4px #e5b74a);
+}
+.bag-piece.fusion-ready.selected {
+  z-index: 7;
+}
+.bag-piece.fusion-ready.selected .bag-piece-cell {
+  border-color: #fff2c1;
+  background: #f5e2ac;
+  filter: drop-shadow(0 0 5px #e5bb66);
+}
+.reserve-item.fusion-ready {
+  border-color: #d6a947;
+  background: #f6ebd0;
+}
 .bag-grid .bag-piece.relation-unrelated {
   opacity: 0.5;
 }
@@ -165,6 +185,11 @@
   background: #864837e8;
   color: #ffe4cd;
   border-color: #d79a7a;
+}
+.piece-badge.fusion-ready-badge {
+  background: #8a5a18f2;
+  color: #fff6dc;
+  border-color: #f0cf7b;
 }
 .single-content .piece-badge {
   font-size: 7px;

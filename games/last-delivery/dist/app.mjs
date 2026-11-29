@@ -9,6 +9,9 @@ import {
   BASE_KITS,
   CONTRACTS,
   LEDGER_REWARDS,
+  EVENTS,
+  ROADS,
+  FUSIONS,
   kitBase,
 } from './data.mjs';
 import { createGameAudio } from './audio.mjs';
@@ -46,6 +49,18 @@ import {
   hasContract,
   battleTimeLimit,
   battleGoldReward,
+  eventChoiceStates,
+  eventResultText,
+  chooseEvent,
+  leaveEvent,
+  roadChoices,
+  roadForStage,
+  roadEffectText,
+  chooseRoad,
+  fusionRecipesForType,
+  fusionReadyPairs,
+  fusionReadyForItem,
+  fuseItems,
 } from './engine.mjs';
 import {
   PROFILE_STORAGE_KEY,
@@ -58,6 +73,7 @@ import {
   profileExpectedPayout,
   profileSettleRun,
   profilePurchaseUnlock,
+  profileRecordFusion,
   profileStartRun,
 } from './profile.mjs';
 import {
@@ -158,8 +174,9 @@ const money = (n) => `<span class="coin">${n} 은전</span>`;
 const portrait = (n, cls = '') =>
   `<div class="portrait ${cls}" style="--px:${n % 3};--py:${Math.floor(n / 3)}" role="img" aria-label="${['연우', '소연', '만복', '도적', '창수', '독침객'][n] || '강호인'}"></div>`;
 const art = (type, cls = '') => {
-  const d = ITEMS[type];
-  return `<span class="item-art page-${Math.floor(d.icon / 16)} ${cls}" style="--ix:${d.icon % 4};--iy:${Math.floor((d.icon % 16) / 4)}" role="img" aria-label="${d.name}"></span>`;
+  const d = ITEMS[type],
+    muted = d.iconMuted ? ' muted-art' : '';
+  return `<span class="item-art page-${Math.floor(d.icon / 16)}${muted} ${cls}" style="--ix:${d.icon % 4};--iy:${Math.floor((d.icon % 16) / 4)}" role="img" aria-label="${d.name}"></span>`;
 };
 const rarity = (d) => ['', '평범', '진귀', '비전'][d.rarity || 1];
 const editing = () => screen === 'game' && run && ['prepare', 'reward', 'shop', 'rest'].includes(run.phase);
@@ -347,7 +364,7 @@ function gameListLink() {
   return `<a class="game-list-link" href="${esc(path)}">← 게임 목록</a>`;
 }
 function title() {
-  return `<main class="title-screen"><div class="title-landscape"></div>${header()}<div class="title-content"><div class="eyebrow">보따리 배치 × 무협 로그라이크</div><h2>마지막<br>표행<span class="stamp">最後標行</span></h2><p class="title-subtitle">이 짐을 내려놓을 곳은, 길의 끝뿐이다.</p><p class="title-copy">약재 한 상자와 봉인된 장부.<br>새벽이 오기 전 청하성에 도착해야 한다.<br>보따리를 넓히고 무공을 엮어, 길을 열어라.</p><div class="title-buttons">${run ? `<button class="button primary" data-action="continue">${run.cleared ? '지난 표행 보기' : '표행 이어가기'} →</button>` : ''}<button class="button ${run ? 'ghost' : 'primary'}" data-action="new">새로운 표행 →</button><button class="button ghost" data-action="ledger">표국 장부</button></div><p class="title-note">5개 무기 계열 · ${Object.values(ITEMS).filter((d) => !d.enemyOnly).length}종 아이템 · 10전과 결말 · 자동 저장</p></div><footer class="title-footer"><span>JS GAMES · 2026</span><span>${gameListLink()}한 번 맡은 표물은 끝까지.</span></footer></main>`;
+  return `<main class="title-screen"><div class="title-landscape"></div>${header()}<div class="title-content"><div class="eyebrow">보따리 배치 × 무협 로그라이크</div><h2>마지막<br>표행<span class="stamp">最後標行</span></h2><p class="title-subtitle">이 짐을 내려놓을 곳은, 길의 끝뿐이다.</p><p class="title-copy">약재 한 상자와 봉인된 장부.<br>새벽이 오기 전 청하성에 도착해야 한다.<br>보따리를 넓히고 무공을 엮어, 길을 열어라.</p><div class="title-buttons">${run ? `<button class="button primary" data-action="continue">${run.cleared ? '지난 표행 보기' : '표행 이어가기'} →</button>` : ''}<button class="button ${run ? 'ghost' : 'primary'}" data-action="new">새로운 표행 →</button><button class="button ghost" data-action="ledger">표국 장부</button></div><p class="title-note">5개 무기 계열 · ${Object.values(ITEMS).filter((d) => !d.enemyOnly && !d.eventOnly && !d.fused).length}종 아이템 · 10전과 결말 · 자동 저장</p></div><footer class="title-footer"><span>JS GAMES · 2026</span><span>${gameListLink()}한 번 맡은 표물은 끝까지.</span></footer></main>`;
 }
 function route() {
   return `<nav class="route" aria-label="열 번의 표행 경로">${ENEMIES.map((e, i) => `<span class="route-node ${i < run.stage || run.cleared ? 'passed' : i === run.stage ? 'current' : ''}" title="${e.location}"><i>${i < run.stage || run.cleared ? '✓' : i + 1}</i><span>${ROUTE[i] || e.location}</span></span>`).join('')}</nav>`;
@@ -360,17 +377,26 @@ function itemButton(i, s, reserve = false, relations = []) {
     focused = relations.filter((r) => relationTouches(r, selected)),
     peer = selected !== i.uid && focused.some((r) => relationTouches(r, i.uid)),
     unrelated = selected !== i.uid && focused.length && !peer;
-  const badge = own.length
-    ? '연결 ' + own.length
-    : inactive
-      ? '미연결'
-      : d.global || d.kind === 'inner'
-        ? '상시'
-        : d.kind === 'consumable'
-          ? '자동'
-          : '';
+  const evolveLeft = d.evolveWins > 0 ? Math.max(1, d.evolveWins - (i.wins || 0)) : 0;
+  const readyPair = run.phase === 'prepare' ? fusionReadyForItem(run, i.uid) : null;
+  const isFusionReady = !reserve && Boolean(readyPair);
+  const badge = evolveLeft
+    ? `앞으로 ${evolveLeft}승`
+    : isFusionReady
+      ? readyPair.canFuse
+        ? '합일 가능'
+        : '합일 준비'
+      : own.length
+        ? '연결 ' + own.length
+        : inactive
+          ? '미연결'
+          : d.global || d.kind === 'inner'
+            ? '상시'
+            : d.kind === 'consumable'
+              ? '자동'
+              : '';
   if (reserve)
-    return `<div class="reserve-entry"><button class="reserve-item ${selected === i.uid ? 'selected' : ''}" data-item="${i.uid}" data-rotated="${rotationIndex(i.rot) !== 0}" draggable="${editing()}" title="${esc(d.desc)}">${renderFootprint(i)}<span><b>${d.name}${i.level ? ' +' + i.level : ''}</b><small>${footprintText(i)}${rotationIndex(i.rot) ? ' · ' + rotationIndex(i.rot) * 90 + '°' : ''}</small></span></button><button class="reserve-rotate" data-rotate-item="${i.uid}" ${!editing() ? 'disabled' : ''} aria-label="${d.name} 회전, 현재 ${dim.w}×${dim.h}칸" title="창고에서 회전">↻</button></div>`;
+    return `<div class="reserve-entry"><button class="reserve-item ${selected === i.uid ? 'selected' : ''} ${readyPair ? 'fusion-ready' : ''}" data-item="${i.uid}" data-rotated="${rotationIndex(i.rot) !== 0}" draggable="${editing()}" title="${esc(evolveLeft ? `${d.desc} (앞으로 ${evolveLeft}승)` : d.desc)}">${renderFootprint(i)}<span><b>${d.name}${i.level ? ' +' + i.level : ''}</b><small>${footprintText(i)}${rotationIndex(i.rot) ? ' · ' + rotationIndex(i.rot) * 90 + '°' : ''}${evolveLeft ? ` · 앞으로 ${evolveLeft}승` : ''}${readyPair ? ' · 합일 준비' : ''}</small></span></button><button class="reserve-rotate" data-rotate-item="${i.uid}" ${!editing() ? 'disabled' : ''} aria-label="${d.name} 회전, 현재 ${dim.w}×${dim.h}칸" title="창고에서 회전">↻</button></div>`;
   return renderBagItem(i, {
     owner: 'hero',
     selected: selected === i.uid,
@@ -378,6 +404,7 @@ function itemButton(i, s, reserve = false, relations = []) {
     dimmed: Boolean(unrelated),
     badge,
     inactive,
+    fusionReady: isFusionReady,
     disabled: false,
     draggable: editing(),
   });
@@ -386,13 +413,14 @@ function bag() {
   const s = buildStats(run),
     sel = run.items.find((i) => i.uid === selected),
     relations = inventoryConnections(run, s),
+    readyList = run.phase === 'prepare' ? fusionReadyPairs(run) : [],
     total = run.cols * run.rows;
   return `<section class="bag-panel panel" id="player-bag-panel"><div class="section-heading"><div><h2>연우의 보따리</h2><div class="eyebrow">${run.cols} × ${run.rows} · 배치가 만드는 무공</div></div><span class="capacity">${run.items.filter(inBag).flatMap(cells).length} / ${total}칸</span></div><div class="bag-cloth"><div class="bag-grid" id="bag-grid" style="--cols:${run.cols};--rows:${run.rows}" aria-label="${run.cols}열 ${run.rows}행 보따리">${Array.from({ length: total }, (_, i) => `<button class="bag-cell" data-cell="${i % run.cols},${Math.floor(i / run.cols)}" aria-label="${Math.floor(i / run.cols) + 1}행 ${(i % run.cols) + 1}열에 놓기" ${!editing() ? 'disabled' : ''}></button>`).join('')}${run.items
     .filter(inBag)
     .map((i) => itemButton(i, s, false, relations))
     .join(
       '',
-    )}<svg class="inventory-connections" id="inventory-links" viewBox="0 0 ${run.cols * 100} ${run.rows * 100}" aria-hidden="true">${renderInventoryConnections(relations, selected)}</svg><svg class="inventory-connections placement-layer" id="placement-preview" viewBox="0 0 ${run.cols * 100} ${run.rows * 100}" aria-hidden="true"></svg></div></div>${bagTouchTools()}<div class="item-details">${sel ? itemDetails(sel, s) : '<div class="empty-detail">물건을 선택하면 효과와 연결 조건을 확인할 수 있어.</div>'}</div><div class="bag-assembly-link"><button class="button small-btn" data-action="assembly-guide">조립 길잡이 ↗</button></div><div class="connection-legend"><span class="art-key">● 무공 연결</span><span class="support-key">◆ 보조 효과</span><span>빈 홈에도 다른 물건 배치 가능</span></div><div class="placement-feedback" id="placement-feedback" aria-live="polite">${editing() ? '가까운 빈칸에 자동 맞춤 · 창고 ↻ / R 90° 회전' : '금색 공격 · 푸른색 방어 · 초록색 회복 · 사용한 아이템이 빛나.'}</div><div class="connection-readout" id="connection-readout">${renderConnectionReadout(run, s, relations, selected)}</div>${renderLoadoutPerformance(run)}<div class="loadout-line">${s.arts.length ? s.arts.map((a) => `<span>${ITEMS[a.type].name}</span>`).join('') : '같은 계열 비급을 무기의 옆면에 붙여 초식을 연결해.'}</div>${s.errors.length ? `<div class="inventory-error">${s.errors.map(esc).join('<br>')}</div>` : ''}<div class="reserve-head"><span>창고 <b>${run.items.filter((i) => !inBag(i)).length}</b></span><span class="small muted">보따리 안의 물건만 발동</span></div><div class="reserve" id="reserve">${
+    )}<svg class="inventory-connections" id="inventory-links" viewBox="0 0 ${run.cols * 100} ${run.rows * 100}" aria-hidden="true">${renderInventoryConnections(relations, selected)}</svg><svg class="inventory-connections placement-layer" id="placement-preview" viewBox="0 0 ${run.cols * 100} ${run.rows * 100}" aria-hidden="true"></svg></div></div>${readyList.length ? `<div class="fusion-ready-banner" role="status">합일 준비 ${readyList.length}쌍 · 빛나는 기물을 선택해 합일할 수 있어.</div>` : ''}${bagTouchTools()}<div class="item-details">${sel ? itemDetails(sel, s) : '<div class="empty-detail">물건을 선택하면 효과와 연결 조건을 확인할 수 있어.</div>'}</div><div class="bag-assembly-link"><button class="button small-btn" data-action="assembly-guide">조립 길잡이 ↗</button></div><div class="connection-legend"><span class="art-key">● 무공 연결</span><span class="support-key">◆ 보조 효과</span><span>빈 홈에도 다른 물건 배치 가능</span></div><div class="placement-feedback" id="placement-feedback" aria-live="polite">${editing() ? '가까운 빈칸에 자동 맞춤 · 창고 ↻ / R 90° 회전' : '금색 공격 · 푸른색 방어 · 초록색 회복 · 사용한 아이템이 빛나.'}</div><div class="connection-readout" id="connection-readout">${renderConnectionReadout(run, s, relations, selected)}</div>${renderLoadoutPerformance(run)}<div class="loadout-line">${s.arts.length ? s.arts.map((a) => `<span>${ITEMS[a.type].name}</span>`).join('') : '같은 계열 비급을 무기의 옆면에 붙여 초식을 연결해.'}</div>${s.errors.length ? `<div class="inventory-error">${s.errors.map(esc).join('<br>')}</div>` : ''}<div class="reserve-head"><span>창고 <b>${run.items.filter((i) => !inBag(i)).length}</b></span><span class="small muted">보따리 안의 물건만 발동</span></div><div class="reserve" id="reserve">${
     run.items
       .filter((i) => !inBag(i))
       .map((i) => itemButton(i, s, true, relations))
@@ -421,12 +449,63 @@ function expansionPanel(method = 'shop') {
   const options = expansionOptions(run, method);
   return `<section class="expansion-panel"><div><h3>보따리 확장</h3><p>${run.cols}×${run.rows} → 최대 8×8 · ${method === 'rest' ? '치료·수련 대신 보따리를 넓힌다.' : '은전으로 이 장소에서 한 번 확장할 수 있어.'}</p></div><div class="expansion-options">${options.map((o) => `<button class="button" ${method === 'rest' ? 'data-rest="expand-' + o.axis + '"' : 'data-expand="' + o.axis + '"'} ${o.enabled ? '' : 'disabled'}><strong>${o.label}</strong><span>${o.cols}×${o.rows} · +${o.gain}칸${method === 'shop' ? ' · ◈ ' + o.cost : ''}</span>${o.reason ? '<small>' + esc(o.reason) + '</small>' : ''}</button>`).join('')}</div></section>`;
 }
+function fusionParticle(word, withBatchim, withoutBatchim) {
+  const ch = String(word || '')
+    .trim()
+    .slice(-1)
+    .charCodeAt(0);
+  return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 !== 0 ? withBatchim : withoutBatchim;
+}
+function fusionItemPanel(i) {
+  if (!run || run.phase !== 'prepare' || !i) return '';
+  const blocks = [];
+  const ready = fusionReadyForItem(run, i.uid);
+  if (ready) {
+    const resItem = ITEMS[ready.recipe.result],
+      supItem = ITEMS[ready.support.type],
+      wItem = ITEMS[ready.weapon.type],
+      ga = fusionParticle(supItem.name, '이', '가');
+    blocks.push(
+      `<div class="fusion-box is-ready"><div class="fusion-box-head"><strong>합일 준비</strong><span>${esc(wItem.name)} + ${esc(supItem.name)} → ${esc(resItem.name)}</span></div><button class="button primary small-btn fusion-btn" data-action="fuse" data-fuse-weapon="${esc(ready.weapon.uid)}" data-fuse-support="${esc(ready.support.uid)}" ${ready.canFuse ? '' : 'disabled'}><span>합일 · ${esc(resItem.name)}</span><small>${esc(supItem.name)}${ga} 사라지고 칸이 빈다</small></button>${ready.canFuse ? '' : '<p class="fusion-note">두 재료가 모두 보따리 위에 있어야 합일할 수 있어.</p>'}</div>`,
+    );
+  }
+  const recipes = fusionRecipesForType(i.type),
+    hints = [];
+  let addedUndiscoveredHint = false;
+  for (const recipe of recipes) {
+    if (ready && ready.recipe.result === recipe.result) continue;
+    const discovered = Array.isArray(profile.fusions) && profile.fusions.includes(recipe.result);
+    if (discovered) {
+      const partnerId = recipe.weapon === i.type ? recipe.support : recipe.weapon,
+        partnerName = ITEMS[partnerId].name,
+        resultName = ITEMS[recipe.result].name,
+        gwa = fusionParticle(partnerName, '과', '와');
+      hints.push(`합일: ${partnerName}${gwa} 맞대고 한 번 이기면 ${resultName}`);
+    } else {
+      const hasWeapon = run.items.some((x) => x.type === recipe.weapon),
+        hasSupport = run.items.some((x) => x.type === recipe.support);
+      if (hasWeapon && hasSupport && !addedUndiscoveredHint) {
+        addedUndiscoveredHint = true;
+        hints.push('이 둘은 서로 어울린다. 맞대고 싸워 보라.');
+      }
+    }
+  }
+  if (hints.length) {
+    blocks.push(
+      `<div class="fusion-hint-list">${hints.map((h) => `<p class="fusion-hint">${esc(h)}</p>`).join('')}</div>`,
+    );
+  }
+  return blocks.join('');
+}
 function itemDetails(i, s) {
   const d = ITEMS[i.type],
     inactive = s.inactive.find((a) => a.uid === i.uid),
     canRefine = ['weapon', 'art'].includes(d.kind) && ['prepare', 'shop', 'rest'].includes(run.phase),
-    cost = upgradeCost(i);
-  return `<div class="detail-top"><h3>${d.name}${i.level ? ` +${i.level}` : ''}</h3><span class="tag">${KIND_LABEL[d.kind]} · ${footprintText({ ...i, rot: rotation })}</span></div><section class="item-base-description" aria-label="기본 효과"><h4>기본 효과 · 연마 전</h4><p>${esc(d.desc)}</p></section>${renderItemPerformance(run, i.uid)}${inactive ? `<p class="red">${esc(inactive.reason)}</p>` : ''}${canRefine ? renderRefinementPreview(run, i.uid) : ''}<div class="tools"><button class="button small-btn" data-action="rotate" ${!editing() ? 'disabled' : ''}>회전 R</button><button class="button small-btn" data-action="${inBag(i) ? 'stow' : 'autoplace'}" ${!editing() ? 'disabled' : ''}>${inBag(i) ? '창고로' : '빈칸에 넣기'}</button>${canRefine && i.level < 3 ? `<button class="button small-btn" data-action="upgrade" ${run.gold < cost ? 'disabled' : ''}>+${i.level + 1} 연마 ◈${cost}</button>` : ''}${editing() ? `<button class="text-btn" data-action="sell">판매 +${Math.max(1, Math.floor(d.price / 2) + i.level * 8)}</button>` : ''}</div>`;
+    cost = upgradeCost(i),
+    evolveLeft = d.evolveWins > 0 ? Math.max(1, d.evolveWins - (i.wins || 0)) : 0,
+    evolveTarget = evolveLeft ? ITEMS[d.evolveByKit?.[kitBase(run.kit)]]?.name || '계열 2등급 무기' : '',
+    baseDesc = evolveLeft ? `${d.desc} 앞으로 ${evolveLeft}승(${evolveTarget}).` : d.desc;
+  return `<div class="detail-top"><h3>${d.name}${i.level ? ` +${i.level}` : ''}</h3><span class="tag">${KIND_LABEL[d.kind]} · ${footprintText({ ...i, rot: rotation })}</span></div><section class="item-base-description" aria-label="기본 효과"><h4>기본 효과 · 연마 전</h4><p>${esc(baseDesc)}</p></section>${fusionItemPanel(i)}${renderItemPerformance(run, i.uid)}${inactive ? `<p class="red">${esc(inactive.reason)}</p>` : ''}${canRefine ? renderRefinementPreview(run, i.uid) : ''}<div class="tools"><button class="button small-btn" data-action="rotate" ${!editing() ? 'disabled' : ''}>회전 R</button><button class="button small-btn" data-action="${inBag(i) ? 'stow' : 'autoplace'}" ${!editing() ? 'disabled' : ''}>${inBag(i) ? '창고로' : '빈칸에 넣기'}</button>${canRefine && i.level < 3 ? `<button class="button small-btn" data-action="upgrade" ${run.gold < cost ? 'disabled' : ''}>+${i.level + 1} 연마 ◈${cost}</button>` : ''}${editing() ? `<button class="text-btn" data-action="sell">판매 +${Math.max(1, Math.floor(d.price / 2) + i.level * 8)}</button>` : ''}</div>`;
 }
 function backgroundIndex() {
   return enemyNow().backIndex ?? [0, 1, 0, 0, 1, 2, 1, 2, 3, 3][Math.min(run.stage, 9)];
@@ -453,6 +532,12 @@ function activeContractBadges() {
     })
     .join('')}</div>`;
 }
+function activeRoadBadge() {
+  const id = roadForStage(run, run?.stage);
+  if (!id || id === 'main' || !ROADS[id]) return '';
+  const road = ROADS[id];
+  return `<div class="active-contracts active-road" aria-label="선택한 길"><span class="active-contracts-label active-road-label">선택한 길</span><span class="contract-pill road-pill${road.risky ? ' risky' : ''}" title="${esc(roadEffectText(id, run))}">${esc(road.name)}</span></div>`;
+}
 function ledgerSettlementLine() {
   if (!run || (run.phase !== 'complete' && run.phase !== 'defeat')) return '';
   if (run.phase === 'complete' && run.deliveryReceipt?.status === 'legacy') return '';
@@ -461,8 +546,10 @@ function ledgerSettlementLine() {
   const info = notice || profileExpectedPayout(run, profile);
   if (!info.outcome) return '';
   const firstClearText = info.firstClearBonus > 0 ? ` · 계열 첫 완주 +${info.firstClearBonus}` : '';
+  const roadBonusText =
+    info.outcome === 'complete' && info.roadBonus > 0 ? ` · 샛길 ${info.riskyRoadCount}곳 +${info.roadBonus}` : '';
   const unlockText = notice?.newlyUnlocked?.includes('contracts') ? ' · 첫 완주 해금: 위기 계약 3종' : '';
-  return `<p class="ledger-settlement-line" role="status"><strong>표국 장부에 +${info.payout} 자금</strong>${firstClearText ? `<span class="ledger-bonus-note">${firstClearText}</span>` : ''}${unlockText ? `<span class="ledger-unlock-note">${unlockText}</span>` : ''}<span class="ledger-funds-now">보유 ${profile.funds} 자금</span></p>`;
+  return `<p class="ledger-settlement-line" role="status"><strong>표국 장부에 +${info.payout} 자금</strong>${firstClearText ? `<span class="ledger-bonus-note">${firstClearText}</span>` : ''}${roadBonusText ? `<span class="ledger-bonus-note">${roadBonusText}</span>` : ''}${unlockText ? `<span class="ledger-unlock-note">${unlockText}</span>` : ''}<span class="ledger-funds-now">보유 ${profile.funds} 자금</span></p>`;
 }
 function health() {
   const e = enemyNow(),
@@ -479,10 +566,10 @@ function uiPrepare() {
     s = buildStats(run),
     rival = rivalBag(),
     sig = rival.signature ? ITEMS[rival.signature] : null;
-  return `${encounterHeader(`제${run.stage + 1}전 / 10 · ${e.title}`, e.location)}${activeContractBadges()}${arena()}${health()}<p class="preview-quote">“${e.quote}”</p><div class="combat-tip"><span class="tip-icon">◇</span><span>${esc(e.description)}<br><strong>${esc(e.hint || '상대 보따리의 연결과 초식을 살펴보고 배치를 준비해.')}</strong>${sig ? `<br><span class="enemy-signature">${sig.enemyOnly ? '적 고유 기물' : '적 핵심 장비'}: ${esc(sig.name)} — ${esc(sig.short)}</span>` : ''}</span></div><div class="prepare-actions"><div class="skill-preview">${s.errors.length ? `<span class="red">${s.errors[0]}</span>` : s.arts.length ? `${s.arts.map((a) => ITEMS[a.type].name).join(' · ')}<br><span class="muted small">배치를 마쳤다면 길을 열어 보자.</span>` : '연결된 무공이 없어. 기본 공격으로 출전하게 돼.'}</div><button class="button primary" data-action="fight" ${s.errors.length || battlePreparation ? 'disabled' : ''}>${battlePreparation ? '전투 준비 중…' : '전투 시작 →'}</button></div>`;
+  return `${encounterHeader(`제${run.stage + 1}전 / 10 · ${e.title}`, e.location)}${activeContractBadges()}${activeRoadBadge()}${arena()}${health()}<p class="preview-quote">“${e.quote}”</p><div class="combat-tip"><span class="tip-icon">◇</span><span>${esc(e.description)}<br><strong>${esc(e.hint || '상대 보따리의 연결과 초식을 살펴보고 배치를 준비해.')}</strong>${sig ? `<br><span class="enemy-signature">${sig.enemyOnly ? '적 고유 기물' : '적 핵심 장비'}: ${esc(sig.name)} — ${esc(sig.short)}</span>` : ''}</span></div><div class="prepare-actions"><div class="skill-preview">${s.errors.length ? `<span class="red">${s.errors[0]}</span>` : s.arts.length ? `${s.arts.map((a) => ITEMS[a.type].name).join(' · ')}<br><span class="muted small">배치를 마쳤다면 길을 열어 보자.</span>` : '연결된 무공이 없어. 기본 공격으로 출전하게 돼.'}</div><button class="button primary" data-action="fight" ${s.errors.length || battlePreparation ? 'disabled' : ''}>${battlePreparation ? '전투 준비 중…' : '전투 시작 →'}</button></div>`;
 }
 function uiCombat() {
-  return `${encounterHeader(`제${run.stage + 1}전 / 10 · 교전 중`, enemyNow().location)}${activeContractBadges()}${arena()}${health()}<div class="battle-controls"><span class="small muted">보따리의 배치가 초식을 결정한다</span><div class="row"><button class="button" data-action="speed" id="speed-btn">${speed}배속</button><button class="button" data-action="pause" id="pause-btn">${battlePreparation ? '전투 준비 중…' : paused ? '계속하기' : '일시정지'}</button></div></div><div class="battle-log" id="battle-log" aria-label="전투 기록"></div>`;
+  return `${encounterHeader(`제${run.stage + 1}전 / 10 · 교전 중`, enemyNow().location)}${activeContractBadges()}${activeRoadBadge()}${arena()}${health()}<div class="battle-controls"><span class="small muted">보따리의 배치가 초식을 결정한다</span><div class="row"><button class="button" data-action="speed" id="speed-btn">${speed}배속</button><button class="button" data-action="pause" id="pause-btn">${battlePreparation ? '전투 준비 중…' : paused ? '계속하기' : '일시정지'}</button></div></div><div class="battle-log" id="battle-log" aria-label="전투 기록"></div>`;
 }
 function reportStats(b) {
   return b
@@ -494,7 +581,11 @@ function rewardCard(t) {
   return `<button class="reward-card" data-reward="${t}"><span class="tag rarity-${d.rarity}">${rarity(d)} · ${KIND_LABEL[d.kind]}</span>${art(t)}<strong>${d.name}</strong><span>${d.desc}</span><small>${footprintText({ type: t, rot: 0 })}</small>${renderFootprint({ type: t, rot: 0 })}</button>`;
 }
 function uiReward() {
-  return `${encounterHeader(`제${run.stage + 1}전 · 길을 열었다`, enemyNow().location)}${arena()}<div class="result-banner"><div class="row between"><h3>승리</h3>${money(battleGoldReward(run))}</div><p>남은 기혈 ${run.hp} / ${run.maxHp} · 승리 후 기혈을 최대 20 회복했어.</p></div>${reportStats(run.battles.at(-1))}<p class="reward-title">전리품 하나를 골라 줘. 창고에 보관되며 직접 배치할 수 있어.</p><div class="reward-grid">${rewardChoices(run).map(rewardCard).join('')}</div>`;
+  const road = ROADS[roadForStage(run, run.stage)],
+    ridgeNote = road?.winMaxHpBonus
+      ? ` · ${road.name} 보상 최대 기혈 +${road.winMaxHpBonus}, 기혈 +${road.winHpBonus || 0}`
+      : '';
+  return `${encounterHeader(`제${run.stage + 1}전 · 길을 열었다`, enemyNow().location)}${arena()}<div class="result-banner"><div class="row between"><h3>승리</h3>${money(battleGoldReward(run))}</div><p>남은 기혈 ${run.hp} / ${run.maxHp} · 승리 후 기혈을 최대 20 회복했어.${esc(ridgeNote)}</p></div>${reportStats(run.battles.at(-1))}<p class="reward-title">전리품 하나를 골라 줘. 창고에 보관되며 직접 배치할 수 있어.</p><div class="reward-grid">${rewardChoices(run).map(rewardCard).join('')}</div>`;
 }
 function uiShop() {
   return `${encounterHeader('길 위의 거래 · 다음 고비를 위한 준비', '만복의 좌판')}<div class="npc-card">${portrait(2)}<div><h3>“물건에도 서로 맞는 짝이 있지.”</h3><p>비급을 더할지, 심법을 바꿀지, 지금 쓰는 무기를 연마할지.<br>고르는 건 자네 몫일세. 약도 잊지 말고.</p></div></div>${expansionPanel('shop')}<div class="shop-grid">${shopChoices(
@@ -513,6 +604,54 @@ function uiRest() {
   const bg = backgroundIndex(),
     refinements = restRefinementTargets(run);
   return `${encounterHeader('밤이 깊어질수록, 새벽은 가까워진다', '잠시 숨을 고르다')}<div class="rest-art battlefield" style="--bx:${bg % 2};--by:${Math.floor(bg / 2)}">${portrait(1)}</div><div class="npc-card"><div><h3>“아직 걸을 수 있죠, 연우 님?”</h3><p>소연이 따뜻한 물을 건넨다. 젖은 짐을 풀고 다음 길을 준비한다.<br>현재 기혈 ${run.hp} / ${run.maxHp} · 보따리 ${run.cols}×${run.rows} · 확장 시 치료와 수련을 대신해.</p></div></div>${expansionPanel('rest')}<div class="rest-options"><button class="rest-option" data-rest="heal"><span>藥</span><div><h3>상처를 치료한다</h3><p>최대 기혈의 65% 회복.</p></div></button><button class="rest-option" data-rest="train"><span>氣</span><div><h3>호흡을 가다듬는다</h3><p>최대 기혈 +18, 현재 기혈 +18.</p></div></button><button class="rest-option" data-rest="meditate"><span>武</span><div><h3>무공을 되짚는다</h3><p>장착 무기 1개와 무공 1개를 무료로 1단계 연마, 기혈 20 회복.<br><strong>${refinements.length ? refinements.map((i) => ITEMS[i.type].name + ' +' + i.level + ' → +' + (i.level + 1)).join(' · ') : '모든 장비의 연마를 마쳤어.'}</strong><br>연마 단계가 낮은 장비부터 수련해.</p></div></button></div>`;
+}
+function uiEvent() {
+  const ev = run.event ? EVENTS[run.event.id] : null;
+  if (!ev) return uiPrepare();
+  const bg = backgroundIndex(),
+    resolved = run.event.resolved,
+    vitals = `<div class="event-vitals"><span>기혈 <strong>${run.hp} / ${run.maxHp}</strong></span><span>은전 <strong>${run.gold}</strong></span></div>`;
+  let body = '';
+  if (!resolved) {
+    const choices = eventChoiceStates(run);
+    body = `<div class="rest-options event-options">${choices
+      .map((c) => {
+        const subline = !c.enabled
+          ? `<p class="event-reason">${esc(c.reason)}</p>`
+          : c.target
+            ? `<p>대상: ${esc(ITEMS[c.target.type].name)} +${c.target.level} → +${c.target.level + 1}</p>`
+            : c.hint
+              ? `<p>${esc(c.hint)}</p>`
+              : '';
+        return `<button class="rest-option event-option" data-event-choice="${esc(c.id)}" ${c.enabled ? '' : 'disabled'}><span>${esc(c.mark || '行')}</span><div><h3>${esc(c.label)}</h3>${subline}</div></button>`;
+      })
+      .join('')}</div>`;
+  } else {
+    const chosen = ev.choices.find((c) => c.id === resolved.choice),
+      heading = chosen ? chosen.label.split(' — ')[0] : '결과',
+      outcomeTag =
+        resolved.outcome === 'win' ? ' · 성공' : resolved.outcome === 'lose' ? ' · 실패' : '',
+      details = Array.isArray(run.event.detail) && run.event.detail.length ? run.event.detail : [];
+    body = `<div class="result-banner event-result ${resolved.outcome === 'lose' ? 'lost' : ''}"><h3>${esc(heading)}${outcomeTag}</h3><p>${esc(eventResultText(ev, resolved))}</p>${details.length ? `<div class="event-detail-list">${details.map((line) => `<span class="event-detail-pill">${esc(line)}</span>`).join('')}</div>` : ''}</div><div class="prepare-actions"><span class="small muted">기연이 마무리됐다. 다음 싸움을 준비하자.</span><button class="button primary" data-action="leave-event">길을 재촉한다 →</button></div>`;
+  }
+  return `${encounterHeader(`제${run.stage + 1}전 앞 · 길 위의 기연`, ev.title)}<div class="rest-art event-art battlefield" style="--bx:${bg % 2};--by:${Math.floor(bg / 2)}"></div><div class="npc-card event-card"><div><h3>${esc(ev.title)}</h3><p>${esc(ev.body)}</p>${vitals}</div></div>${body}`;
+}
+function uiFork() {
+  const e = enemyNow(),
+    bg = backgroundIndex(),
+    options = roadChoices(run),
+    vitals = `<div class="event-vitals"><span>기혈 <strong>${run.hp} / ${run.maxHp}</strong></span><span>은전 <strong>${run.gold}</strong></span></div>`;
+  const cards = options
+    .map((id) => {
+      const road = ROADS[id];
+      if (!road) return '';
+      const riskTag = road.risky
+        ? `<span class="road-risk-tag">완주 시 자금 +${LEDGER_REWARDS.roadBonus}</span>`
+        : '';
+      return `<button class="rest-option event-option road-card${road.risky ? ' risky' : ''}" data-action="choose-road" data-road="${esc(id)}"><span>${esc(road.mark || '道')}</span><div class="road-card-body"><div class="road-card-head"><h3>${esc(road.name)}</h3>${riskTag}</div><p class="road-desc">${esc(road.desc)}</p><p class="road-effect">${esc(roadEffectText(id, run))}</p></div></button>`;
+    })
+    .join('');
+  return `${encounterHeader(`제${run.stage + 1}전 앞 · 갈림길`, e.location)}<div class="rest-art event-art battlefield" style="--bx:${bg % 2};--by:${Math.floor(bg / 2)}"></div><div class="npc-card event-card fork-card"><div><h3>다음 상대 · ${esc(e.name)}</h3><p>${esc(e.hint || '상대 보따리의 연결과 초식을 살펴보고 배치를 준비해.')}</p>${vitals}</div></div><div class="rest-options road-options">${cards}</div>`;
 }
 function uiComplete() {
   const totals = run.battles.reduce((a, b) => ({ casts: a.casts + b.casts, time: a.time + b.time }), {
@@ -547,16 +686,18 @@ function migrationNotice() {
 }
 function game() {
   const views = {
+      fork: uiFork,
       prepare: uiPrepare,
       combat: uiCombat,
       reward: uiReward,
       shop: uiShop,
       rest: uiRest,
+      event: uiEvent,
       complete: uiComplete,
       defeat: uiDefeat,
     },
     showEnemy = ['prepare', 'combat'].includes(run.phase);
-  return `${header()}<main class="shell">${route()}${characterStatus()}${migrationNotice()}${renderRefinementReceipt(run.refinementReport)}${mobileCombatControls()}<div class="game-layout ${showEnemy ? 'has-rival' : ''}" data-mobile-panel="${mobilePanel}">${bag()}<section class="right-column" id="progress-panel" aria-label="표행 진행">${(views[run.phase] || uiPrepare)()}</section>${showEnemy ? '<aside class="enemy-column" id="enemy-bag-panel">' + enemyBagPanel() + '</aside>' : ''}</div><footer class="footer"><span>마지막 표행 · 자동 저장${saveWarning ? ' 불가' : ''} · v1.12.0</span><span><b class="key">R</b> 90° 회전 · <b class="key">Esc</b> 선택 해제 / 전투 정지</span></footer></main>${mobileNavigation()}`;
+  return `${header()}<main class="shell">${route()}${characterStatus()}${migrationNotice()}${renderRefinementReceipt(run.refinementReport)}${mobileCombatControls()}<div class="game-layout ${showEnemy ? 'has-rival' : ''}" data-mobile-panel="${mobilePanel}">${bag()}<section class="right-column" id="progress-panel" aria-label="표행 진행">${(views[run.phase] || uiPrepare)()}</section>${showEnemy ? '<aside class="enemy-column" id="enemy-bag-panel">' + enemyBagPanel() + '</aside>' : ''}</div><footer class="footer"><span>마지막 표행 · 자동 저장${saveWarning ? ' 불가' : ''} · v1.13.0</span><span><b class="key">R</b> 90° 회전 · <b class="key">Esc</b> 선택 해제 / 전투 정지</span></footer></main>${mobileNavigation()}`;
 }
 function story() {
   return renderStory(storyReplay || run, {
@@ -577,7 +718,7 @@ function catalog() {
       : `<div class="catalog-filters">${[['all', '전체'], ...Object.entries(KIND_LABEL)].map(([k, n]) => `<button class="button small-btn ${catalogFilter === k ? 'dark' : ''}" data-filter="${k}">${n}</button>`).join('')}</div><div class="catalog-grid">${Object.values(
           ITEMS,
         )
-          .filter((d) => !d.enemyOnly && (catalogFilter === 'all' || d.kind === catalogFilter))
+          .filter((d) => !d.enemyOnly && !d.eventOnly && !d.fused && (catalogFilter === 'all' || d.kind === catalogFilter))
           .map(
             (d) =>
               `<article class="catalog-card">${renderFootprint({ type: d.id, rot: 0 })}<div><h3>${d.name}</h3><small>${rarity(d)} · ${KIND_LABEL[d.kind]} · ${footprintText({ type: d.id, rot: 0 })}</small><p>${d.desc}</p>${d.fitHint ? `<p class="catalog-fit-hint">${esc(d.fitHint)}</p>` : ''}</div></article>`,
@@ -606,7 +747,15 @@ function ledgerModal() {
         `<article class="ledger-contract-card ${contractsOpen ? '' : 'is-locked'}"><strong>${esc(c.name)}</strong><p>${esc(c.desc)}</p></article>`,
     )
     .join('');
-  return `<h2>표국 장부</h2><p class="ledger-intro">판을 넘어 쌓이는 표국의 기록과 자금이야. 표국 자금은 판 안의 은전과 별개로 관리돼.</p><section class="ledger-summary" aria-label="표국 현황"><div class="ledger-stat ledger-funds"><span>표국 자금</span><strong>${profile.funds}</strong><small>누적 ${profile.totalEarned}</small></div><div class="ledger-stat"><span>출행</span><strong>${profile.runs.started}</strong><small>시작한 표행</small></div><div class="ledger-stat"><span>완주</span><strong>${profile.runs.completed}</strong><small>10전 정산</small></div><div class="ledger-stat"><span>실패</span><strong>${profile.runs.failed}</strong><small>중단된 표행</small></div></section><section class="ledger-section" aria-label="계열별 기록"><h3>계열별 기록</h3><p class="ledger-section-note">계열마다 첫 완주 시 자금 +${LEDGER_REWARDS.kitFirstClearBonus}</p><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th scope="col">계열</th><th scope="col">완주</th><th scope="col">최고 도달</th><th scope="col">최대 계약</th></tr></thead><tbody>${kitRows}</tbody></table></div></section><section class="ledger-section" aria-label="두 번째 시작 구성 해금"><h3>두 번째 시작 구성</h3><p class="ledger-section-note">각 계열의 같은 1등급 무기에 다른 무공과 보조품을 엮어 운영 방식을 바꿔 봐.</p><div class="ledger-unlock-grid">${unlockCards}</div></section><section class="ledger-section" aria-label="위기 계약"><h3>위기 계약</h3><p class="ledger-section-note ${contractsOpen ? 'is-open' : ''}">${contractsOpen ? `해금됨 · 새 표행에서 켜고 끌 수 있어. 완주 시 자금 +${LEDGER_REWARDS.contractBonus} × 계약 수.` : '첫 완주 뒤 열린다. 표행을 한 번 완주하면 세 가지 계약을 자유롭게 조합할 수 있어.'}</p><div class="ledger-contract-grid">${contractCards}</div></section><div class="ledger-footer"><button class="button" data-action="close-modal">돌아가기</button></div>`;
+  const discoveredFusions = new Set(Array.isArray(profile.fusions) ? profile.fusions : []);
+  const fusionCards = FUSIONS.map((f) => {
+    if (discoveredFusions.has(f.result)) {
+      const resItem = ITEMS[f.result];
+      return `<article class="ledger-fusion-card is-found">${art(f.result)}<div class="ledger-fusion-body"><div class="ledger-fusion-head"><strong>${esc(resItem.name)}</strong><span class="tag">${esc(TAG_LABEL[resItem.tag])}</span></div><p class="ledger-fusion-recipe">${esc(ITEMS[f.weapon].name)} + ${esc(ITEMS[f.support].name)}</p></div></article>`;
+    }
+    return `<article class="ledger-fusion-card is-unknown"><span class="ledger-fusion-unknown" aria-hidden="true">?</span><div class="ledger-fusion-body"><strong class="ledger-fusion-mystery">${esc(ITEMS[f.weapon].name)} + ?</strong><p class="ledger-fusion-recipe">미발견 합일</p></div></article>`;
+  }).join('');
+  return `<h2>표국 장부</h2><p class="ledger-intro">판을 넘어 쌓이는 표국의 기록과 자금이야. 표국 자금은 판 안의 은전과 별개로 관리돼.</p><section class="ledger-summary" aria-label="표국 현황"><div class="ledger-stat ledger-funds"><span>표국 자금</span><strong>${profile.funds}</strong><small>누적 ${profile.totalEarned}</small></div><div class="ledger-stat"><span>출행</span><strong>${profile.runs.started}</strong><small>시작한 표행</small></div><div class="ledger-stat"><span>완주</span><strong>${profile.runs.completed}</strong><small>10전 정산</small></div><div class="ledger-stat"><span>실패</span><strong>${profile.runs.failed}</strong><small>중단된 표행</small></div></section><section class="ledger-section" aria-label="계열별 기록"><h3>계열별 기록</h3><p class="ledger-section-note">계열마다 첫 완주 시 자금 +${LEDGER_REWARDS.kitFirstClearBonus}</p><div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th scope="col">계열</th><th scope="col">완주</th><th scope="col">최고 도달</th><th scope="col">최대 계약</th></tr></thead><tbody>${kitRows}</tbody></table></div></section><section class="ledger-section" aria-label="합일 도감"><h3>합일 도감 ${discoveredFusions.size}/${FUSIONS.length}</h3><p class="ledger-section-note">무기와 맞는 보조품을 맞댄 채 전투에서 이기면 준비 화면에서 합일할 수 있어. 처음 발견한 합일마다 표국 자금 +${LEDGER_REWARDS.fusionDiscoveryBonus}.</p><div class="ledger-fusion-grid">${fusionCards}</div></section><section class="ledger-section" aria-label="두 번째 시작 구성 해금"><h3>두 번째 시작 구성</h3><p class="ledger-section-note">각 계열의 같은 1등급 무기에 다른 무공과 보조품을 엮어 운영 방식을 바꿔 봐.</p><div class="ledger-unlock-grid">${unlockCards}</div></section><section class="ledger-section" aria-label="위기 계약"><h3>위기 계약</h3><p class="ledger-section-note ${contractsOpen ? 'is-open' : ''}">${contractsOpen ? `해금됨 · 새 표행에서 켜고 끌 수 있어. 완주 시 자금 +${LEDGER_REWARDS.contractBonus} × 계약 수.` : '첫 완주 뒤 열린다. 표행을 한 번 완주하면 세 가지 계약을 자유롭게 조합할 수 있어.'}</p><div class="ledger-contract-grid">${contractCards}</div></section><div class="ledger-footer"><button class="button" data-action="close-modal">돌아가기</button></div>`;
 }
 function kitPickerModal() {
   const contractsOpen = profileContractsUnlocked(profile),
@@ -643,7 +792,7 @@ function modalHTML() {
   if (modal === 'kit') content = kitPickerModal();
   if (modal === 'ledger') content = ledgerModal();
   if (modal === 'help')
-    content = `<h2>보따리 안에서 시작되는 무공</h2><ol class="help-list"><li>보따리는 <strong>6×6에서 시작</strong>해. 상점의 은전이나 휴식 한 번을 써서 가로·세로를 늘리고, 최대 8×8까지 넓힐 수 있어. 물건을 끌거나 선택 후 빈칸을 눌러 옮겨. 가까운 빈 공간에 자동으로 맞춰지고, 초록색 미리보기가 실제 놓일 자리야. 보따리 아래의 회전 버튼, 창고의 ↻ 버튼이나 R키로 90°씩 회전해. 휴대폰은 아래 진행·내 보따리·상대 보따리 버튼으로 화면을 바꿔. ㄴ·ㄷ·계단형의 빈 홈에는 다른 물건도 넣을 수 있어.</li><li><strong>무기·심법·무공은 개수 제한 없이</strong> 넣을 수 있어. 보따리 공간을 어떻게 나눌지가 중요해. 무기는 각자 공격하고, 심법은 함께 적용돼.</li><li>비급은 <strong>같은 계열 무기의 옆면에 붙이면</strong> 활성화돼. 맞닿은 면의 금색 ●은 무공, 청록색 ◆는 보조품 연결이야. 물건을 선택하면 연결 상대와 효과가 표시돼. 대각선은 연결되지 않아. 조건에 맞는 비급은 모두 활성화돼. 비급 하나가 여러 무기에 닿아도 재사용 시간과 발동은 하나야. 모든 무공이 내공을 공유하고, 준비된 무공은 차례로 사용할 기회를 얻어.</li><li>보조품은 맞닿은 모든 대상에 적용돼. <strong>같은 종류도 여러 개 놓으면 각각 합산</strong>해. 독낭 2개는 기본 공격 적중마다 중독 +2, 3개는 +3이야. 숫돌 등의 효과는 연결된 무공에도 이어져. 보조품 한 개에서 여러 경로로 이어진 효과는 대상마다 한 번 계산해. 심법과 전역 보조품도 보따리에 넣은 개수만큼 합산돼. 상점·보상에서 보유한 보조품을 다시 얻을 수 있어.</li><li>상대도 실제 보따리의 장비와 인접 연결로 싸워. 상대 물건을 누르면 구성과 효과를 볼 수 있어. 사용한 아이템은 금색(공격)·푸른색(방어)·초록색(회복)으로 빛나. 전투는 자동. 내공이 모이면 초식을 쓰고, 약품은 각자의 조건에서 자동 소비돼. <strong>창고의 물건은 발동하지 않아.</strong></li><li>승리하면 전리품 하나. 2·5·8전 뒤 상점, 3·6·9전 뒤 휴식. 10전의 적운당주를 쓰러뜨리면 결말에 도달해.</li><li>장비를 선택하면 은전으로 <strong>무기·비급을 최대 3단계 연마</strong>할 수 있어. 상점 외에서도 준비할 때 가능해.</li></ol><p>자동 저장은 이 브라우저에 남아. 전투 중 다시 열면 일시정지 상태로 이어져. 이전 3전 플레이판의 저장은 별도로 유지돼.</p><div class="row wrap"><button class="button" data-action="assembly-guide">조립 길잡이 보기</button><button class="button primary" data-action="close-modal">길을 나서자</button></div>`;
+    content = `<h2>보따리 안에서 시작되는 무공</h2><ol class="help-list"><li>보따리는 <strong>6×6에서 시작</strong>해. 상점의 은전이나 휴식 한 번을 써서 가로·세로를 늘리고, 최대 8×8까지 넓힐 수 있어. 물건을 끌거나 선택 후 빈칸을 눌러 옮겨. 가까운 빈 공간에 자동으로 맞춰지고, 초록색 미리보기가 실제 놓일 자리야. 보따리 아래의 회전 버튼, 창고의 ↻ 버튼이나 R키로 90°씩 회전해. 휴대폰은 아래 진행·내 보따리·상대 보따리 버튼으로 화면을 바꿔. ㄴ·ㄷ·계단형의 빈 홈에는 다른 물건도 넣을 수 있어.</li><li><strong>무기·심법·무공은 개수 제한 없이</strong> 넣을 수 있어. 보따리 공간을 어떻게 나눌지가 중요해. 무기는 각자 공격하고, 심법은 함께 적용돼.</li><li>비급은 <strong>같은 계열 무기의 옆면에 붙이면</strong> 활성화돼. 맞닿은 면의 금색 ●은 무공, 청록색 ◆는 보조품 연결이야. 물건을 선택하면 연결 상대와 효과가 표시돼. 대각선은 연결되지 않아. 조건에 맞는 비급은 모두 활성화돼. 비급 하나가 여러 무기에 닿아도 재사용 시간과 발동은 하나야. 모든 무공이 내공을 공유하고, 준비된 무공은 차례로 사용할 기회를 얻어.</li><li>보조품은 맞닿은 모든 대상에 적용돼. <strong>같은 종류도 여러 개 놓으면 각각 합산</strong>해. 독낭 2개는 기본 공격 적중마다 중독 +2, 3개는 +3이야. 숫돌 등의 효과는 연결된 무공에도 이어져. 보조품 한 개에서 여러 경로로 이어진 효과는 대상마다 한 번 계산해. 심법과 전역 보조품도 보따리에 넣은 개수만큼 합산돼. 상점·보상에서 보유한 보조품을 다시 얻을 수 있어.</li><li>상대도 실제 보따리의 장비와 인접 연결로 싸워. 상대 물건을 누르면 구성과 효과를 볼 수 있어. 사용한 아이템은 금색(공격)·푸른색(방어)·초록색(회복)으로 빛나. 전투는 자동. 내공이 모이면 초식을 쓰고, 약품은 각자의 조건에서 자동 소비돼. <strong>창고의 물건은 발동하지 않아.</strong></li><li>승리하면 전리품 하나. 1·4·7전 앞에는 길 위의 기연, 2·5·8전 뒤 상점, 3·6·9전 뒤 휴식. 10전의 적운당주를 쓰러뜨리면 결말에 도달해.</li><li>장비를 선택하면 은전으로 <strong>무기·비급을 최대 3단계 연마</strong>할 수 있어. 상점 외에서도 준비할 때 가능해.</li></ol><p>자동 저장은 이 브라우저에 남아. 전투 중 다시 열면 일시정지 상태로 이어져. 이전 3전 플레이판의 저장은 별도로 유지돼.</p><div class="row wrap"><button class="button" data-action="assembly-guide">조립 길잡이 보기</button><button class="button primary" data-action="close-modal">길을 나서자</button></div>`;
   if (modal === 'restart')
     content = `<h2>새 표행을 시작할까?</h2><p>현재 표행의 진행과 보따리가 새로 시작돼.</p><div class="row" style="margin-top:24px"><button class="button primary" data-action="confirm-new">새로 시작</button><button class="button" data-action="close-modal">계속 플레이</button></div>`;
   if (modal === 'audio') content = audioSettings();
@@ -911,6 +1060,7 @@ function updateCombat() {
       b.enemyShield ? `방어막 ${Math.ceil(b.enemyShield)}` : '',
       b.enemyPoison ? `독 ${b.enemyPoison}` : '',
       b.enemyBleed ? `출혈 ${b.enemyBleed}` : '',
+      b.enemyBurn ? `화상 ${b.enemyBurn}` : '',
     ]
       .filter(Boolean)
       .join(' · '),
@@ -1077,6 +1227,47 @@ app.addEventListener('click', (e) => {
     }
     return;
   }
+  if (target.dataset.eventChoice) {
+    const ev = run?.event ? EVENTS[run.event.id] : null,
+      choice = ev?.choices.find((c) => c.id === target.dataset.eventChoice),
+      prevLen = run?.items?.length || 0;
+    if (chooseEvent(run, target.dataset.eventChoice)) {
+      if (run.items.length > prevLen) {
+        selected = run.items.at(-1)?.uid || null;
+        rotation = false;
+      } else if (selected && !run.items.some((i) => i.uid === selected)) selected = null;
+      const outcome = run.event?.resolved?.outcome;
+      save();
+      render();
+      sfx(
+        choice?.id === 'pass'
+          ? 'select'
+          : outcome === 'lose'
+            ? choice?.failHpCost || choice?.ambushHpCost
+              ? 'poison'
+              : 'error'
+            : choice?.upgradeKind
+              ? 'upgrade'
+              : choice?.grantItem || choice?.grantItems || choice?.grantPool
+                ? 'reward'
+                : choice?.healRatio || choice?.hpGain
+                  ? 'heal'
+                  : choice?.goldGain || choice?.winGold
+                    ? 'buy'
+                    : 'select',
+      );
+    }
+    return;
+  }
+  if (target.dataset.road) {
+    const roadId = target.dataset.road;
+    if (chooseRoad(run, roadId)) {
+      save();
+      render();
+      sfx(roadId === 'spring' ? 'heal' : roadId === 'ridge' ? 'poison' : 'select');
+    }
+    return;
+  }
   const action = target.dataset.action;
   if (action === 'new') {
     if (!profileContractsUnlocked(profile)) selectedContracts = [];
@@ -1222,6 +1413,32 @@ app.addEventListener('click', (e) => {
     save();
     render();
   }
+  if (action === 'fuse' && run?.phase === 'prepare') {
+    const fallback = fusionReadyForItem(run, selected),
+      wUid = target.dataset.fuseWeapon || fallback?.weapon.uid,
+      sUid = target.dataset.fuseSupport || fallback?.support.uid,
+      res = fuseItems(run, wUid, sUid);
+    if (res.ok) {
+      selected = res.item.uid;
+      rotation = res.item.rot;
+      const disc = profileRecordFusion(profile, res.recipe.result);
+      if (disc.discovered) {
+        profile = disc.profile;
+        saveProfile();
+      }
+      save();
+      render();
+      sfx('upgrade');
+      toast(
+        disc.discovered
+          ? `새 합일 발견: ${ITEMS[res.recipe.result].name} · 표국 장부에 +${disc.bonus}`
+          : `합일 완료: ${ITEMS[res.recipe.result].name}`,
+      );
+    } else {
+      sfx('error');
+      toast(res.reason);
+    }
+  }
   if (action === 'fight' && run.phase === 'prepare') startFight();
   if (action === 'pause' && run.phase === 'combat') toggleBattlePause();
   if (action === 'speed' && run.phase === 'combat') {
@@ -1234,6 +1451,11 @@ app.addEventListener('click', (e) => {
   if (action === 'leave-shop' && leaveShop(run)) {
     save();
     render();
+  }
+  if (action === 'leave-event' && leaveEvent(run)) {
+    save();
+    render();
+    sfx('select');
   }
   if (action === 'reroll' && rerollShop(run)) {
     save();
@@ -1495,12 +1717,19 @@ function frame(t) {
         sfx(run.battle.status);
       }
       if (t - battleEndAt >= 1100) {
+        const prevRusty = run.items.filter((i) => ITEMS[i.type]?.evolveWins > 0).length;
         settleBattle(run);
+        const evolvedWeapon =
+          run.items.filter((i) => ITEMS[i.type]?.evolveWins > 0).length < prevRusty ? run.items.at(-1) : null;
         if (run.phase === 'defeat') settleRunToProfile(run);
         battleEndAt = 0;
         accumulator = 0;
         save();
         render();
+        if (evolvedWeapon) {
+          sfx('upgrade');
+          toast(`녹슨 검이 ${ITEMS[evolvedWeapon.type].name}(으)로 거듭났어. 창고에서 확인해 줘.`);
+        }
       }
     }
   }

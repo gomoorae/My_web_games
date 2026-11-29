@@ -55,7 +55,7 @@ function boardContentRect(i) {
 
 function boardIcon(i) {
   const d = ITEMS[i.type];
-  return `<span class="item-art page-${Math.floor(d.icon / 16)}" style="--ix:${d.icon % 4};--iy:${Math.floor((d.icon % 16) / 4)}" aria-hidden="true"></span>`;
+  return `<span class="item-art page-${Math.floor(d.icon / 16)}${d.iconMuted ? ' muted-art' : ''}" style="--ix:${d.icon % 4};--iy:${Math.floor((d.icon % 16) / 4)}" aria-hidden="true"></span>`;
 }
 
 export function renderBagItem(
@@ -69,6 +69,7 @@ export function renderBagItem(
     disabled = false,
     draggable = false,
     inactive = false,
+    fusionReady = false,
   } = {},
 ) {
   const d = ITEMS[i.type],
@@ -89,6 +90,7 @@ export function renderBagItem(
     dimmed ? 'relation-unrelated' : '',
     badge.startsWith('연결') ? 'linked' : '',
     inactive ? 'inactive' : '',
+    fusionReady ? 'fusion-ready' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -100,11 +102,22 @@ export function renderBagItem(
         b: !occupiedSet.has(`${x},${y + 1}`),
         l: !occupiedSet.has(`${x - 1},${y}`),
       };
-      return `<button type="button" class="bag-piece-cell" ${attr}="${boardEscape(i.uid)}" data-piece-cell="${x},${y}" draggable="${Boolean(draggable && !enemy && !disabled)}" ${disabled ? 'disabled' : ''} tabindex="${n ? '-1' : '0'}" ${n ? 'aria-hidden="true"' : `aria-label="${boardEscape(label)}"`} title="${boardEscape(name + ' · ' + d.short)}" style="left:calc(${boardNumber((x / w) * 100)}% + ${edges.l ? 1.5 : 0}px);top:calc(${boardNumber((y / h) * 100)}% + ${edges.t ? 1.5 : 0}px);width:calc(${boardNumber(100 / w)}% - ${(edges.l + edges.r) * 1.5}px);height:calc(${boardNumber(100 / h)}% - ${(edges.t + edges.b) * 1.5}px);border-width:${Number(edges.t)}px ${Number(edges.r)}px ${Number(edges.b)}px ${Number(edges.l)}px"></button>`;
+      const titleText =
+        d.evolveWins > 0
+          ? `${name} · ${d.short} · 앞으로 ${Math.max(1, d.evolveWins - (i.wins || 0))}승`
+          : `${name} · ${d.short}`;
+      return `<button type="button" class="bag-piece-cell" ${attr}="${boardEscape(i.uid)}" data-piece-cell="${x},${y}" draggable="${Boolean(draggable && !enemy && !disabled)}" ${disabled ? 'disabled' : ''} tabindex="${n ? '-1' : '0'}" ${n ? 'aria-hidden="true"' : `aria-label="${boardEscape(label)}"`} title="${boardEscape(titleText)}" style="left:calc(${boardNumber((x / w) * 100)}% + ${edges.l ? 1.5 : 0}px);top:calc(${boardNumber((y / h) * 100)}% + ${edges.t ? 1.5 : 0}px);width:calc(${boardNumber(100 / w)}% - ${(edges.l + edges.r) * 1.5}px);height:calc(${boardNumber(100 / h)}% - ${(edges.t + edges.b) * 1.5}px);border-width:${Number(edges.t)}px ${Number(edges.r)}px ${Number(edges.b)}px ${Number(edges.l)}px"></button>`;
     })
     .join('');
   const cs = `left:${boardNumber((content.x / w) * 100)}%;top:${boardNumber((content.y / h) * 100)}%;width:${boardNumber((content.w / w) * 100)}%;height:${boardNumber((content.h / h) * 100)}%`;
-  return `<div class="${classes}" ${attr}="${boardEscape(i.uid)}" data-live-item="${enemy ? 'enemy' : 'hero'}:${boardEscape(i.uid)}" data-kind="${d.kind}" data-color="${d.color}" style="--x:${i.x};--y:${i.y};--w:${w};--h:${h};--label-x:${boardNumber(((content.x + content.w / 2) / w) * 100)}%;--label-y:${boardNumber((content.y / h) * 100)}%">${buttons}<span class="bag-piece-content ${content.w > content.h ? 'wide-content' : ''} ${content.w === 1 && content.h === 1 ? 'single-content' : ''}" style="${cs}">${boardIcon(i)}<span class="name">${boardEscape(name)}</span>${badge ? `<span class="piece-badge ${inactive ? 'disconnected' : badge.startsWith('연결') ? 'connected' : 'passive'}">${boardEscape(badge)}</span>` : ''}</span></div>`;
+  const badgeClass = fusionReady
+    ? 'fusion-ready-badge'
+    : inactive
+      ? 'disconnected'
+      : badge.startsWith('연결')
+        ? 'connected'
+        : 'passive';
+  return `<div class="${classes}" ${attr}="${boardEscape(i.uid)}" data-live-item="${enemy ? 'enemy' : 'hero'}:${boardEscape(i.uid)}" data-kind="${d.kind}" data-color="${d.color}" style="--x:${i.x};--y:${i.y};--w:${w};--h:${h};--label-x:${boardNumber(((content.x + content.w / 2) / w) * 100)}%;--label-y:${boardNumber((content.y / h) * 100)}%">${buttons}<span class="bag-piece-content ${content.w > content.h ? 'wide-content' : ''} ${content.w === 1 && content.h === 1 ? 'single-content' : ''}" style="${cs}">${boardIcon(i)}<span class="name">${boardEscape(name)}</span>${badge ? `<span class="piece-badge ${badgeClass}">${boardEscape(badge)}</span>` : ''}</span></div>`;
 }
 
 function boardItemDetail(loadout, stats, relations, selectedUid) {

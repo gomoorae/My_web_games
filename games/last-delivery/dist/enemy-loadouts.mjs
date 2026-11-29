@@ -1,14 +1,29 @@
-import { ITEMS, ENEMIES, TAG_LABEL, CONTRACTS } from './data.mjs';
+import { ITEMS, ENEMIES, TAG_LABEL, CONTRACTS, ROADS } from './data.mjs';
 import { canPlace, adjacent, dimensions, cells, orientations } from './grid.mjs';
+import { roadForStage } from './roads.mjs';
 
 // The bag is the encounter. No attack pattern, hidden damage or armor is added.
 const enemyBagCache = new Map();
 const enemyBagHp = [82, 100, 120, 140, 160, 190, 215, 230, 250, 280];
-export function enemyContractHp(stage, contracts = []) {
+export function enemyContractHp(stage, contracts = [], road = 'main') {
   const base = enemyBagHp[Math.max(0, Math.min(9, stage | 0))];
-  return Array.isArray(contracts) && contracts.includes('rough')
-    ? Math.round(base * CONTRACTS.rough.enemyHpMultiplier)
-    : base;
+  const contractMult =
+    Array.isArray(contracts) && contracts.includes('rough') ? CONTRACTS.rough.enemyHpMultiplier : 1;
+  const roadMult = (typeof road === 'string' && ROADS[road]?.enemyHpMultiplier) || 1;
+  return contractMult === 1 && roadMult === 1 ? base : Math.round(base * contractMult * roadMult);
+}
+function enemyApplyModifiers(bag, stage, contracts, roadId) {
+  bag.maxHp = enemyContractHp(stage, contracts, roadId);
+  const road = ROADS[roadId];
+  if (road?.enemyWeaponLevelBonus) {
+    const cap = road.maxEnemyWeaponLevel ?? 3;
+    for (const item of bag.items) {
+      if (ITEMS[item.type]?.kind === 'weapon') {
+        item.level = Math.min(cap, (item.level || 0) + road.enemyWeaponLevelBonus);
+      }
+    }
+  }
+  return bag;
 }
 export const ENEMY_SIGNATURES = [
   null,
@@ -93,8 +108,7 @@ export function enemyLoadout(run) {
     key = `${seed}:${stage}`;
   if (enemyBagCache.has(key)) {
     const cached = JSON.parse(JSON.stringify(enemyBagCache.get(key)));
-    cached.maxHp = enemyContractHp(stage, run.contracts);
-    return cached;
+    return enemyApplyModifiers(cached, stage, run.contracts, roadForStage(run, stage));
   }
   const state = { value: (seed ^ Math.imul(stage + 1, 0x9e3779b1) ^ 0x4b1d5267) >>> 0 || 17 },
     pick = (items) => items[Math.floor(enemyBagRandom(state) * items.length)];
@@ -241,6 +255,5 @@ export function enemyLoadout(run) {
   if (enemyBagCache.size > 160) enemyBagCache.clear();
   enemyBagCache.set(key, bag);
   const out = JSON.parse(JSON.stringify(bag));
-  out.maxHp = enemyContractHp(stage, run.contracts);
-  return out;
+  return enemyApplyModifiers(out, stage, run.contracts, roadForStage(run, stage));
 }
