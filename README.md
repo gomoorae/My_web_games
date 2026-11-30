@@ -12,6 +12,7 @@ gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 
 | 별냠 · 별 수집 도약 게임 | [게임](games/star-munch/index.html) · [규칙과 소스 안내](games/star-munch/README.md) |
 | NEON TERRITORY · 숨은 그림 10스테이지 땅따먹기 | [게임](games/neon_territory/?v=0.6.5) · [규칙과 조작](games/neon_territory/README.md) |
 | 월하무쌍 · 세 전장의 무협 생존 액션 | [게임과 조작 안내](games/moonfall/index.html) |
+| 소환 슬롯 · 슬롯 소환 성 지키기 | [게임](games/summon-slot/index.html?v=0.9.0) · [조작과 바뀐 점](games/summon-slot/README.md) |
 | 매치3 퍼즐 | [게임](games/match3_puzzle/index.html) |
 | Brick Breaker | [게임](games/brick_breaker/index.html) |
 | 바이크 칼치기 | [게임](games/bike_game/index.html) |

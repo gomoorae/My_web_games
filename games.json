@@ -17,6 +17,14 @@
     "detail": "KEYBOARD + TOUCH"
   },
   {
+    "title": "소환 슬롯",
+    "category": "DEFENSE · 슬롯 소환 성 지키기",
+    "description": "3x3 부적함을 당겨 병사와 신장, 요괴를 불러 성을 지키세요. 칸 고정과 두 배 도전, 피버 룰렛으로 판을 뒤집고, 공덕으로 수련해 다섯 스테이지와 무한 모드 끝없는 밤에 도전합니다. PC와 모바일 가로 화면에서 바로 플레이합니다.",
+    "thumbnail": "thumbs/summon-slot.png",
+    "url": "games/summon-slot/index.html?v=0.9.0",
+    "detail": "KEYBOARD + TOUCH · 5 STAGES + ENDLESS"
+  },
+  {
     "title": "개울 RC 보트 랠리",
     "description": "세 갈래 물길에서 부스터 전지를 모으고 나무판 보트를 트윈 모터보트로 개조하세요. 연꽃 수상정원, 등불 야시장, 폭풍 관측 해안까지 열다섯 코스를 달립니다.",
     "thumbnail": "thumbs/creek-rc-rally.webp",
