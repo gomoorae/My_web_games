@@ -8,7 +8,7 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.10.1',
+    version: '0.10.2',
 
     screen: {
       width: 480,

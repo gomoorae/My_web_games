@@ -682,8 +682,21 @@
     if (ui.screen !== nextScreen) {
       ui.effects.toast = null;
       ui.siteExitConfirmTimer = 0;
+      ui.resetConfirmTimer = 0;
     }
     ui.screen = nextScreen;
+  }
+
+  function hasAnySaveProgress(save) {
+    if (!save) return false;
+    if ((save.merit || 0) > 0) return true;
+    if (Array.isArray(save.clearedStages) && save.clearedStages.length > 0) return true;
+    if ((save.totalRuns || 0) > 0) return true;
+    if ((save.totalKills || 0) > 0) return true;
+    if ((save.totalMeritEarned || 0) > 0) return true;
+    if ((save.endlessBestWave || 0) > 0) return true;
+    if (META.getTotalTrainingLevels(save) > 0) return true;
+    return false;
   }
 
   function hasBlockingScreenFx() {
@@ -3541,7 +3554,56 @@
     }
     registerHit('btn_title_list', listX, btnY, listW, btnH, triggerExitToSiteList);
 
-    // Toast (e.g., B/M toggles) or subtle shortcut hint
+    // Top-left low-profile [기록 지우기] button (hidden on fresh empty save, no keyboard shortcut)
+    if (hasAnySaveProgress(ui.save)) {
+      const confirmReset = ui.resetConfirmTimer > 0;
+      const resetHover = ui.hoverId === 'btn_reset_save';
+      const rx = 6;
+      const ry = 5;
+      const rw = confirmReset ? 88 : 58;
+      const rh = 18;
+      drawRect(
+        rx,
+        ry,
+        rw,
+        rh,
+        confirmReset
+          ? resetHover
+            ? '#bd2d22'
+            : '#9e241b'
+          : resetHover
+          ? 'rgba(42, 26, 24, 0.86)'
+          : 'rgba(18, 13, 14, 0.62)',
+        confirmReset ? '#fca5a5' : resetHover ? '#9c5a52' : 'rgba(110, 82, 74, 0.55)',
+        confirmReset ? 1.5 : 1
+      );
+      drawText(
+        confirmReset ? '한 번 더: 모두 삭제' : '기록 지우기',
+        rx + rw / 2,
+        ry + rh / 2,
+        confirmReset ? 7.2 : 7,
+        confirmReset ? '#ffffff' : resetHover ? '#e2b4ad' : '#9c8a84',
+        'center',
+        confirmReset ? 'bold' : 'normal'
+      );
+      registerHit('btn_reset_save', rx, ry, rw, rh, function () {
+        if (ui.resetConfirmTimer > 0) {
+          ui.resetConfirmTimer = 0;
+          ui.pendingStageUnlockId = null;
+          ui.pendingEndlessUnlock = false;
+          persistSave(META.createDefaultSave());
+          ui.selectedStage = 1;
+          const defLoadout = META.getStageLoadout(ui.save, 1);
+          ui.loadout = { low: defLoadout.low.slice(), high: defLoadout.high.slice() };
+          showToast('기록을 지웠습니다', '#fca5a5');
+        } else {
+          ui.resetConfirmTimer = 4.0;
+          showToast('한 번 더 누르면 공덕·수련·스테이지 기록이 모두 지워집니다.', '#fb923c');
+        }
+      });
+    }
+
+    // Toast (e.g., B/M toggles, reset notice) or subtle shortcut hint
     if (ui.effects.toast) {
       drawEndingText(ui.effects.toast.text, W / 2, 258, 8, ui.effects.toast.color, 'center', 'bold');
     } else {
@@ -3992,74 +4054,40 @@
       drawText('카드를 한 번 더 누르거나 [편성 · 출전]으로 시작 · 1~6 선택 · T 수련 · H 도움말 · Esc 타이틀', W / 2, 228, 7.2, '#b5a284', 'center');
     }
 
-    // Bottom buttons
-    const confirmReset = ui.resetConfirmTimer > 0;
-    const resetHover = ui.hoverId === 'btn_reset_save';
-    drawRect(
-      10,
-      236,
-      80,
-      26,
-      confirmReset ? (resetHover ? '#bd2d22' : '#9e241b') : resetHover ? '#33201c' : '#221614',
-      confirmReset ? '#fca5a5' : '#7a3b34',
-      confirmReset ? 1.5 : 1
-    );
-    drawText(
-      confirmReset ? '정말 지울까요?' : '기록 지우기',
-      50,
-      249,
-      8,
-      confirmReset ? '#ffffff' : '#e2b4ad',
-      'center',
-      'bold'
-    );
-    registerHit('btn_reset_save', 10, 236, 80, 26, function () {
-      if (ui.resetConfirmTimer > 0) {
-        ui.resetConfirmTimer = 0;
-        persistSave(META.createDefaultSave());
-        ui.selectedStage = 1;
-        const defLoadout = META.getStageLoadout(ui.save, 1);
-        ui.loadout = { low: defLoadout.low.slice(), high: defLoadout.high.slice() };
-        showToast('모든 기록을 지웠습니다.', '#fca5a5');
-      } else {
-        ui.resetConfirmTimer = 4.0;
-        showToast('한 번 더 누르면 공덕·수련·스테이지 기록이 모두 지워집니다.', '#fb923c');
-      }
-    });
-
+    // Bottom buttons (3 buttons: 수련 · 도움말 · 편성/출전; clear of version tag on right)
     const trainHover = ui.hoverId === 'btn_training';
     const canAffordAny = hasAffordableTraining(ui.save);
     drawRect(
-      96,
+      10,
       236,
-      82,
+      125,
       26,
       trainHover ? '#3b2b18' : '#261b11',
       canAffordAny ? '#fde047' : '#997336',
       canAffordAny ? 1.5 : 1
     );
-    drawText('수련 (T)', 137, 249, 9, '#fde68a', 'center', 'bold');
+    drawText('수련 (T)', 72.5, 249, 9, '#fde68a', 'center', 'bold');
     if (canAffordAny) {
       const pulse = Math.sin(ui.clock * 8) > 0;
-      drawRect(168, 240, 6, 6, pulse ? '#fde047' : '#f59e0b');
+      drawRect(125, 240, 6, 6, pulse ? '#fde047' : '#f59e0b');
     }
-    registerHit('btn_training', 96, 236, 82, 26, function () {
+    registerHit('btn_training', 10, 236, 125, 26, function () {
       openTraining('stageSelect');
     });
 
     const helpHover = ui.hoverId === 'btn_help';
     drawRect(
-      184,
+      141,
       236,
-      82,
+      125,
       26,
       helpHover ? '#2a2234' : '#1b1624',
       helpHover ? '#fde68a' : '#8f6b32',
       1
     );
-    drawText('도움말 (H)', 225, 249, 9, '#f5e4bc', 'center', 'bold');
-    registerHit('btn_help', 184, 236, 82, 26, function () {
-      openHelp(0);
+    drawText('도움말 (H)', 203.5, 249, 9, '#f5e4bc', 'center', 'bold');
+    registerHit('btn_help', 141, 236, 125, 26, function () {
+      openHelp(0, 'stageSelect');
     });
 
     const playHover = ui.hoverId === 'btn_to_loadout';
@@ -7658,6 +7686,9 @@
     const pt = clientToCanvas(e.clientX, e.clientY);
     const hit = findHitArea(pt.x, pt.y);
     if (hit && (hit.id === 'btn_mute' || hit.id === 'btn_bgm') && typeof hit.action === 'function') {
+      if (ui.screen === 'title' && ui.resetConfirmTimer > 0) {
+        ui.resetConfirmTimer = 0;
+      }
       hit.action();
       return;
     }
@@ -7682,6 +7713,12 @@
     }
     if (ui.screen === 'battle' && ((ui.game && ui.game.feverChance) || ui.endSequence)) {
       return;
+    }
+    if (ui.screen === 'title' && ui.resetConfirmTimer > 0 && (!hit || hit.id !== 'btn_reset_save')) {
+      ui.resetConfirmTimer = 0;
+      if (!hit) {
+        ui.effects.toast = null;
+      }
     }
     if (hit && typeof hit.action === 'function') {
       hit.action();
@@ -7739,6 +7776,7 @@
         openHelp(0, 'title');
       } else if (e.code === 'KeyL') {
         e.preventDefault();
+        ui.resetConfirmTimer = 0;
         triggerExitToSiteList();
       }
       return;
