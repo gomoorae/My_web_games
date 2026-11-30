@@ -8,7 +8,7 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.9.0',
+    version: '0.10.0',
 
     screen: {
       width: 480,
@@ -19,6 +19,9 @@
 
     assets: {
       bg: {
+        title: {
+          src: 'assets/bg/title.jpg',
+        },
         nightRoad: {
           src: 'assets/bg/night-road.jpg',
           roadTopRatio: 0.78,
@@ -1050,6 +1053,14 @@
         demonking: { src: 'assets/audio/bgm/demonking.m4a', title: '요왕', gain: 0.76, loopStart: 0.0, loopEnd: 145.6, loop: true },
         victory: { src: 'assets/audio/bgm/victory.m4a', title: '승전고', gain: 0.65, loopStart: 0.1, loopEnd: 57.9, loop: false },
       },
+    },
+
+    siteListUrl: 'https://gomoorae.github.io/My_web_games/',
+
+    title: {
+      logo: '소환 슬롯',
+      subtitle: '부적함을 당겨 성을 지켜라',
+      exitConfirmSeconds: 2.5,
     },
 
     stageMultiplierPerStage: 0.04,

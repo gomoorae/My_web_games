@@ -384,13 +384,15 @@
   const initialLoadout = META.getStageLoadout(initialSave, initialStage);
 
   const ui = {
-    screen: 'stageSelect', // 'stageSelect' | 'training' | 'loadout' | 'help' | 'battle' | 'ending' | 'result'
+    screen: 'title', // 'title' | 'stageSelect' | 'training' | 'loadout' | 'help' | 'battle' | 'ending' | 'result'
     save: initialSave,
     selectedStage: initialStage,
     trainingReturnScreen: 'stageSelect',
+    helpReturnScreen: 'stageSelect',
     helpPage: 0,
     resetConfirmTimer: 0,
     exitConfirmTimer: 0,
+    siteExitConfirmTimer: 0,
     lastResult: null,
     endSequence: null, // { phase: 'victory' | 'defeat', elapsed, duration, secondBurstDone, playEndingAfter }
     ending: null, // { elapsed, duration, returnTo, fxTimer, parade }
@@ -679,6 +681,7 @@
   function setScreen(nextScreen) {
     if (ui.screen !== nextScreen) {
       ui.effects.toast = null;
+      ui.siteExitConfirmTimer = 0;
     }
     ui.screen = nextScreen;
   }
@@ -793,6 +796,7 @@
     const bgmCfg = CONFIG.bgm || {};
     const duckRatio = typeof bgmCfg.feverChanceDuck === 'number' ? bgmCfg.feverChanceDuck : 0.5;
     if (
+      ui.screen === 'title' ||
       ui.screen === 'stageSelect' ||
       ui.screen === 'training' ||
       ui.screen === 'loadout' ||
@@ -961,6 +965,41 @@
     syncBgmState();
   }
 
+  function openTitle() {
+    setScreen('title');
+    ui.game = null;
+    ui.lastResult = null;
+    ui.ending = null;
+    ui.showResultTrainingTip = false;
+    ui.resetConfirmTimer = 0;
+    ui.exitConfirmTimer = 0;
+    ui.siteExitConfirmTimer = 0;
+    resetEffects();
+    syncBgmState();
+  }
+
+  function triggerExitToSiteList() {
+    const confirmDur =
+      CONFIG.title && typeof CONFIG.title.exitConfirmSeconds === 'number'
+        ? CONFIG.title.exitConfirmSeconds
+        : 2.5;
+    if (ui.siteExitConfirmTimer > 0) {
+      ui.siteExitConfirmTimer = 0;
+      const targetUrl = CONFIG.siteListUrl;
+      if (targetUrl) {
+        try {
+          if (typeof window !== 'undefined' && window.location) {
+            window.location.href = targetUrl;
+          }
+        } catch (_err) {
+          // Ignore navigation errors in headless/test environments
+        }
+      }
+    } else {
+      ui.siteExitConfirmTimer = confirmDur;
+    }
+  }
+
   function openTraining(returnScreen) {
     ui.trainingReturnScreen = returnScreen || 'stageSelect';
     ui.showResultTrainingTip = false;
@@ -969,11 +1008,21 @@
     syncBgmState();
   }
 
-  function openHelp(pageIndex) {
+  function openHelp(pageIndex, returnScreen) {
     ui.helpPage = Math.max(0, Math.min(3, Number(pageIndex) || 0));
+    ui.helpReturnScreen =
+      returnScreen || (ui.screen === 'title' ? 'title' : 'stageSelect');
     ui.resetConfirmTimer = 0;
     setScreen('help');
     syncBgmState();
+  }
+
+  function closeHelp() {
+    if (ui.helpReturnScreen === 'title') {
+      openTitle();
+    } else {
+      openStageSelect();
+    }
   }
 
   function openLoadout(stageId) {
@@ -2343,6 +2392,9 @@
     if (ui.exitConfirmTimer > 0) {
       ui.exitConfirmTimer = Math.max(0, ui.exitConfirmTimer - dt);
     }
+    if (ui.siteExitConfirmTimer > 0) {
+      ui.siteExitConfirmTimer = Math.max(0, ui.siteExitConfirmTimer - dt);
+    }
 
     if (!pausedByChance) {
       fx.battleClock += dt;
@@ -3314,14 +3366,203 @@
     drawText('공덕 ' + ui.save.merit, xRight - 6, yCenter, 9, '#fde047', 'right', 'bold');
   }
 
+  // ===== TITLE SCREEN (0.10.0) =====
+  function renderTitle() {
+    const titleCfg = CONFIG.title || {};
+    const titleImg = assets.bg.title;
+    const fallbackImg = assets.bg.nightRoad;
+
+    if (isImageReady(titleImg)) {
+      drawCoverImage(titleImg, 0, 0, W, H);
+    } else if (isImageReady(fallbackImg)) {
+      drawCoverImage(fallbackImg, 0, 0, W, H);
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 8, 18, 0.42)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    } else {
+      drawRect(0, 0, W, H, '#13111c');
+    }
+
+    // Smooth top and bottom dark gradients so logo and buttons stay readable without hard seams
+    if (typeof ctx.createLinearGradient === 'function') {
+      ctx.save();
+      const topGrad = ctx.createLinearGradient(0, 0, 0, 108);
+      topGrad.addColorStop(0, 'rgba(8, 6, 14, 0.56)');
+      topGrad.addColorStop(0.55, 'rgba(8, 6, 14, 0.22)');
+      topGrad.addColorStop(1, 'rgba(8, 6, 14, 0)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, W, 108);
+
+      const botGrad = ctx.createLinearGradient(0, 174, 0, H);
+      botGrad.addColorStop(0, 'rgba(8, 6, 14, 0)');
+      botGrad.addColorStop(0.45, 'rgba(8, 6, 14, 0.48)');
+      botGrad.addColorStop(1, 'rgba(8, 6, 14, 0.86)');
+      ctx.fillStyle = botGrad;
+      ctx.fillRect(0, 174, W, H - 174);
+      ctx.restore();
+    }
+
+    // Logo & subtitle inside the top third (y: 0..90) with gentle vertical float
+    const floatY = Math.sin(ui.clock * 1.4) * 2.0;
+    const logoText = titleCfg.logo || '소환 슬롯';
+    const subText = titleCfg.subtitle || '부적함을 당겨 성을 지켜라';
+    const logoX = W / 2;
+    const logoY = Math.round(38 + floatY);
+    const subY = Math.round(66 + floatY * 0.7);
+
+    // Subtle warm golden glow + thick dark outline + gold gradient fill
+    ctx.save();
+    ctx.font = 'bold 32px ' + FONT_FAMILY;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (typeof ctx.strokeText === 'function') {
+      ctx.save();
+      ctx.shadowColor = 'rgba(251, 191, 36, 0.52)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+      ctx.strokeText(logoText, logoX, logoY);
+      ctx.restore();
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.90)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(22, 11, 6, 0.95)';
+      ctx.strokeText(logoText, logoX, logoY);
+      ctx.restore();
+    }
+    if (typeof ctx.createLinearGradient === 'function') {
+      const goldGrad = ctx.createLinearGradient(0, logoY - 16, 0, logoY + 16);
+      goldGrad.addColorStop(0, '#fffbeb');
+      goldGrad.addColorStop(0.38, '#fde047');
+      goldGrad.addColorStop(0.75, '#f59e0b');
+      goldGrad.addColorStop(1, '#d97706');
+      ctx.fillStyle = goldGrad;
+    } else {
+      ctx.fillStyle = '#fde047';
+    }
+    ctx.fillText(logoText, logoX, logoY);
+    ctx.restore();
+
+    drawEndingText(subText, logoX, subY, 10.5, '#fef3c7', 'center', 'bold');
+
+    // Bottom 3 horizontal buttons (y: 218..246, height 28 >= 26)
+    const btnY = 218;
+    const btnH = 28;
+
+    // 1) [게임 시작] (emphasized primary button, Enter / Space)
+    const startX = 46;
+    const startW = 136;
+    const startHover = ui.hoverId === 'btn_title_start';
+    if (!drawUiPlate('btnGold', startX, btnY, startW, btnH, startHover)) {
+      drawRect(
+        startX,
+        btnY,
+        startW,
+        btnH,
+        startHover ? '#e0a122' : '#c78c18',
+        '#fef08a',
+        1.8
+      );
+    } else if (startHover) {
+      drawRect(startX, btnY, startW, btnH, null, '#fef08a', 1.5);
+    }
+    drawEndingText('게임 시작', startX + startW / 2, btnY + 11, 11, '#fffbeb', 'center', 'bold');
+    drawText('Enter · Space', startX + startW / 2, btnY + 21.5, 6.5, '#fef3c7', 'center');
+    registerHit('btn_title_start', startX, btnY, startW, btnH, openStageSelect);
+
+    // 2) [도움말] (H)
+    const helpX = 192;
+    const helpW = 104;
+    const helpHover = ui.hoverId === 'btn_title_help';
+    drawRect(
+      helpX,
+      btnY,
+      helpW,
+      btnH,
+      helpHover ? '#36281c' : 'rgba(30, 22, 16, 0.90)',
+      helpHover ? '#fef08a' : '#d4a349',
+      1.2
+    );
+    drawText('도움말', helpX + helpW / 2, btnY + 11, 10, '#f8e5b6', 'center', 'bold');
+    drawText('H', helpX + helpW / 2, btnY + 21.5, 6.5, '#cbbca3', 'center');
+    registerHit('btn_title_help', helpX, btnY, helpW, btnH, function () {
+      openHelp(0, 'title');
+    });
+
+    // 3) [게임 목록] (L, 2-step confirm within 2.5s)
+    const listX = 306;
+    const listW = 128;
+    const listHover = ui.hoverId === 'btn_title_list';
+    const confirmExit = ui.siteExitConfirmTimer > 0;
+    if (confirmExit) {
+      if (!drawUiPlate('btnRed', listX, btnY, listW, btnH, listHover)) {
+        drawRect(
+          listX,
+          btnY,
+          listW,
+          btnH,
+          listHover ? '#bd2d22' : '#9e241b',
+          '#fca5a5',
+          1.5
+        );
+      } else {
+        drawRect(listX, btnY, listW, btnH, null, '#fca5a5', 1.5);
+      }
+      drawEndingText(
+        '한 번 더 누르면 나갑니다',
+        listX + listW / 2,
+        btnY + btnH / 2,
+        8,
+        '#ffffff',
+        'center',
+        'bold'
+      );
+    } else {
+      drawRect(
+        listX,
+        btnY,
+        listW,
+        btnH,
+        listHover ? '#33211d' : 'rgba(26, 19, 16, 0.90)',
+        listHover ? '#fde68a' : '#8f6b32',
+        1.2
+      );
+      drawText('게임 목록', listX + listW / 2, btnY + 11, 10, '#f5e4bc', 'center', 'bold');
+      drawText('L', listX + listW / 2, btnY + 21.5, 6.5, '#cbbca3', 'center');
+    }
+    registerHit('btn_title_list', listX, btnY, listW, btnH, triggerExitToSiteList);
+
+    // Toast (e.g., B/M toggles) or subtle shortcut hint
+    if (ui.effects.toast) {
+      drawEndingText(ui.effects.toast.text, W / 2, 258, 8, ui.effects.toast.color, 'center', 'bold');
+    } else {
+      drawText('Enter·Space 시작 · H 도움말 · L 게임 목록', W / 2, 258, 7, '#cbbca3', 'center');
+    }
+
+    drawVersionTag();
+  }
+
   // ===== STAGE SELECT SCREEN (0.5 / 0.9: 5 stages + Endless Night) =====
   function renderStageSelect() {
     drawRect(0, 0, W, H, '#120e0b');
     drawRect(0, 0, W, 28, '#1c1510');
     drawRect(0, 28, W, 1, '#9e7838');
 
-    drawText('소환 슬롯', 12, 14, 12, '#f8e5b6', 'left', 'bold');
-    drawText('스테이지 선택', 78, 15, 9, '#cbbca3', 'left');
+    const titleBackHover = ui.hoverId === 'btn_stage_to_title';
+    drawRect(6, 5, 56, 18, titleBackHover ? '#36281c' : '#241b14', '#997336');
+    drawText('← 타이틀', 34, 14, 8, '#f3e5c8', 'center', 'bold');
+    registerHit('btn_stage_to_title', 6, 5, 56, 18, openTitle);
+
+    drawText('스테이지 선택', 70, 14, 10.5, '#f8e5b6', 'left', 'bold');
     if (ui.save.endingSeen) {
       const endHover = ui.hoverId === 'btn_view_ending';
       drawRect(
@@ -3748,7 +3989,7 @@
     if (ui.effects.toast) {
       drawText(ui.effects.toast.text, W / 2, 228, 8, ui.effects.toast.color, 'center', 'bold');
     } else {
-      drawText('카드를 한 번 더 누르거나 [편성 · 출전]으로 시작 · 1~6 선택 · T 수련 · H 도움말', W / 2, 228, 7.5, '#b5a284', 'center');
+      drawText('카드를 한 번 더 누르거나 [편성 · 출전]으로 시작 · 1~6 선택 · T 수련 · H 도움말 · Esc 타이틀', W / 2, 228, 7.2, '#b5a284', 'center');
     }
 
     // Bottom buttons
@@ -3915,7 +4156,7 @@
     const closeTopHover = ui.hoverId === 'btn_help_close_top';
     drawRect(6, 5, 58, 18, closeTopHover ? '#36281c' : '#241b14', '#997336');
     drawText('← 닫기', 35, 14, 8, '#f3e5c8', 'center', 'bold');
-    registerHit('btn_help_close_top', 6, 5, 58, 18, openStageSelect);
+    registerHit('btn_help_close_top', 6, 5, 58, 18, closeHelp);
 
     const pageIdx = Math.max(0, Math.min(HELP_PAGES.length - 1, ui.helpPage));
     const page = HELP_PAGES[pageIdx];
@@ -4077,7 +4318,7 @@
       1.5
     );
     drawText('닫기 (Esc)', 292, 249, 9, '#1a1004', 'center', 'bold');
-    registerHit('btn_help_close', 246, 236, 92, 26, openStageSelect);
+    registerHit('btn_help_close', 246, 236, 92, 26, closeHelp);
 
     const hasNext = pageIdx < HELP_PAGES.length - 1;
     const nextHover = ui.hoverId === 'btn_help_next';
@@ -7337,7 +7578,9 @@
     ctx.clearRect(0, 0, W, H);
 
     let drawTutorialOnTop = false;
-    if (ui.screen === 'stageSelect') {
+    if (ui.screen === 'title') {
+      renderTitle();
+    } else if (ui.screen === 'stageSelect') {
       renderStageSelect();
     } else if (ui.screen === 'training') {
       renderTraining();
@@ -7487,6 +7730,20 @@
       return;
     }
 
+    if (ui.screen === 'title') {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        openStageSelect();
+      } else if (e.code === 'KeyH') {
+        e.preventDefault();
+        openHelp(0, 'title');
+      } else if (e.code === 'KeyL') {
+        e.preventDefault();
+        triggerExitToSiteList();
+      }
+      return;
+    }
+
     if (ui.screen === 'stageSelect') {
       const stageSlots = [];
       for (let s = 1; s <= CONFIG.stages.length; s++) {
@@ -7498,12 +7755,15 @@
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
         openLoadout(ui.selectedStage);
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        openTitle();
       } else if (e.code === 'KeyT') {
         e.preventDefault();
         openTraining('stageSelect');
       } else if (e.code === 'KeyH') {
         e.preventDefault();
-        openHelp(0);
+        openHelp(0, 'stageSelect');
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         for (let idx = curIdx - 1; idx >= 0; idx--) {
@@ -7550,7 +7810,7 @@
         ui.helpPage = Math.min(HELP_PAGES.length - 1, ui.helpPage + 1);
       } else if (e.code === 'Escape' || e.code === 'KeyH') {
         e.preventDefault();
-        openStageSelect();
+        closeHelp();
       }
       return;
     }
@@ -7818,6 +8078,11 @@
       },
       startEndless: function (options) {
         return qaApi.startStage('endless', options);
+      },
+      showTitle: function () {
+        openTitle();
+        render();
+        return ui.screen;
       },
       showEnding: function (options) {
         const opts = options || {};
