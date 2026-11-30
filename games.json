@@ -1,11 +1,19 @@
 [
   {
+    "title": "소환 슬롯",
+    "category": "DEFENSE · 슬롯 소환 성 지키기",
+    "description": "3x3 부적함을 당겨 병사와 신장, 요괴를 불러 성을 지키세요. 칸 고정과 두 배 도전, 피버 룰렛으로 판을 뒤집고, 공덕으로 수련해 다섯 스테이지와 무한 모드 끝없는 밤에 도전합니다. PC와 모바일 가로 화면에서 바로 플레이합니다.",
+    "thumbnail": "thumbs/summon-slot-cover.jpg",
+    "url": "games/summon-slot/index.html?v=0.10.0",
+    "detail": "KEYBOARD + TOUCH · 5 STAGES + ENDLESS",
+    "featured": true
+  },
+  {
     "title": "무혼 비동",
     "category": "ACTION · 경공과 반격",
     "description": "경공으로 칼날과 석주를 넘고, 날아오는 무기를 반격해 길을 여세요. 네 비동의 무혼을 꺾고 그 힘을 이어받는 픽셀 무협 액션. PC와 모바일에서 바로 도전하세요.",
     "thumbnail": "thumbs/muhon-bidong-cover.webp",
     "url": "games/muhon-bidong/index.html?v=1.31.0",
-    "featured": true,
     "detail": "KEYBOARD + TOUCH"
   },
   {
@@ -15,14 +23,6 @@
     "thumbnail": "thumbs/moonfall-cover-v2.jpg",
     "url": "games/moonfall/index.html",
     "detail": "KEYBOARD + TOUCH"
-  },
-  {
-    "title": "소환 슬롯",
-    "category": "DEFENSE · 슬롯 소환 성 지키기",
-    "description": "3x3 부적함을 당겨 병사와 신장, 요괴를 불러 성을 지키세요. 칸 고정과 두 배 도전, 피버 룰렛으로 판을 뒤집고, 공덕으로 수련해 다섯 스테이지와 무한 모드 끝없는 밤에 도전합니다. PC와 모바일 가로 화면에서 바로 플레이합니다.",
-    "thumbnail": "thumbs/summon-slot.png",
-    "url": "games/summon-slot/index.html?v=0.10.0",
-    "detail": "KEYBOARD + TOUCH · 5 STAGES + ENDLESS"
   },
   {
     "title": "개울 RC 보트 랠리",
