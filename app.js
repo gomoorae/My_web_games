@@ -47,7 +47,7 @@ function createGameCard(game, index) {
 async function loadGames() {
   gameGrid.setAttribute("aria-busy", "true");
   try {
-    const response = await fetch("games.json");
+    const response = await fetch("games.json", {cache: "no-cache"});
     if (!response.ok) throw new Error("Game list request failed");
     const games = await response.json();
     if (!Array.isArray(games)) throw new Error("Invalid game list");
