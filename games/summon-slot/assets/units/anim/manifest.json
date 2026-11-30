@@ -1,0 +1,275 @@
+{
+  "spearman": {
+    "file": "assets/units/anim/spearman.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 128,
+    "frameH": 98,
+    "anchorX": 45,
+    "anchorY": 97,
+    "bodyH": 96
+  },
+  "archer": {
+    "file": "assets/units/anim/archer.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 87,
+    "frameH": 98,
+    "anchorX": 44,
+    "anchorY": 97,
+    "bodyH": 96
+  },
+  "shield": {
+    "file": "assets/units/anim/shield.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 86,
+    "frameH": 97,
+    "anchorX": 43,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "grunt": {
+    "file": "assets/units/anim/grunt.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 103,
+    "frameH": 97,
+    "anchorX": 42,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "imp": {
+    "file": "assets/units/anim/imp.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 108,
+    "frameH": 97,
+    "anchorX": 50,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "swift": {
+    "file": "assets/units/anim/swift.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 120,
+    "frameH": 97,
+    "anchorX": 39,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "ogre": {
+    "file": "assets/units/anim/ogre.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 103,
+    "frameH": 102,
+    "anchorX": 55,
+    "anchorY": 101,
+    "bodyH": 96
+  },
+  "boss": {
+    "file": "assets/units/anim/boss.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 98,
+    "frameH": 97,
+    "anchorX": 47,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "swordsman": {
+    "file": "assets/units/anim/swordsman.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 112,
+    "frameH": 116,
+    "anchorX": 46,
+    "anchorY": 116,
+    "bodyH": 110
+  },
+  "general": {
+    "file": "assets/units/anim/general.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 121,
+    "frameH": 112,
+    "anchorX": 44,
+    "anchorY": 111,
+    "bodyH": 110
+  },
+  "fox": {
+    "file": "assets/units/anim/fox.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 108,
+    "frameH": 111,
+    "anchorX": 40,
+    "anchorY": 110,
+    "bodyH": 110
+  },
+  "ghostArcher": {
+    "file": "assets/units/anim/ghostArcher.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 146,
+    "frameH": 97,
+    "anchorX": 57,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "ironDemon": {
+    "file": "assets/units/anim/ironDemon.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 135,
+    "frameH": 97,
+    "anchorX": 57,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "fireImp": {
+    "file": "assets/units/anim/fireImp.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 111,
+    "frameH": 98,
+    "anchorX": 56,
+    "anchorY": 97,
+    "bodyH": 96
+  },
+  "spiderling": {
+    "file": "assets/units/anim/spiderling.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 145,
+    "frameH": 100,
+    "anchorX": 56,
+    "anchorY": 99,
+    "bodyH": 96
+  },
+  "spiderQueen": {
+    "file": "assets/units/anim/spiderQueen.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 155,
+    "frameH": 132,
+    "anchorX": 66,
+    "anchorY": 131,
+    "bodyH": 120
+  },
+  "snowDemon": {
+    "file": "assets/units/anim/snowDemon.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 125,
+    "frameH": 121,
+    "anchorX": 62,
+    "anchorY": 120,
+    "bodyH": 120
+  },
+  "flameGeneral": {
+    "file": "assets/units/anim/flameGeneral.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 123,
+    "frameH": 121,
+    "anchorX": 50,
+    "anchorY": 120,
+    "bodyH": 120
+  },
+  "demonKing": {
+    "file": "assets/units/anim/demonKing.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 124,
+    "frameH": 121,
+    "anchorX": 53,
+    "anchorY": 120,
+    "bodyH": 120
+  },
+  "monk": {
+    "file": "assets/units/anim/monk.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 114,
+    "frameH": 97,
+    "anchorX": 56,
+    "anchorY": 96,
+    "bodyH": 96
+  },
+  "cannoneer": {
+    "file": "assets/units/anim/cannoneer.png",
+    "frames": [
+      "walkA",
+      "walkB",
+      "attack"
+    ],
+    "frameW": 95,
+    "frameH": 98,
+    "anchorX": 29,
+    "anchorY": 97,
+    "bodyH": 96
+  }
+}

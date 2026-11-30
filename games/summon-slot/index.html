@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>소환 슬롯 v0.9.0</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game-canvas" width="480" height="270" aria-label="소환 슬롯 게임 화면"></canvas>
+  </main>
+
+  <div id="portrait-overlay" role="alert" aria-live="polite">
+    <div class="portrait-box">
+      <div class="phone-icon" aria-hidden="true"></div>
+      <p class="portrait-title">가로로 돌려 주세요</p>
+      <p class="portrait-sub">소환 슬롯은 가로 화면 전용입니다.</p>
+    </div>
+  </div>
+
+  <script src="src/config.js"></script>
+  <script src="src/meta.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>

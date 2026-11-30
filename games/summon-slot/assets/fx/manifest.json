@@ -1,0 +1,243 @@
+{
+  "firework-burst": {
+    "file": "assets/fx/firework-burst.png",
+    "frameW": 240,
+    "frameH": 248,
+    "columns": 11,
+    "frames": 109,
+    "fps": 30,
+    "pivotX": 120,
+    "pivotY": 100
+  },
+  "heal-aoe": {
+    "file": "assets/fx/heal-aoe.png",
+    "frameW": 256,
+    "frameH": 136,
+    "columns": 7,
+    "frames": 88,
+    "fps": 30,
+    "pivotX": 128,
+    "pivotY": 104
+  },
+  "blunt-hit": {
+    "file": "assets/fx/blunt-hit.png",
+    "frameW": 128,
+    "frameH": 88,
+    "columns": 5,
+    "frames": 28,
+    "fps": 30,
+    "pivotX": 64,
+    "pivotY": 72
+  },
+  "crit-hit": {
+    "file": "assets/fx/crit-hit.png",
+    "frameW": 216,
+    "frameH": 136,
+    "columns": 5,
+    "frames": 28,
+    "fps": 30,
+    "pivotX": 84,
+    "pivotY": 106
+  },
+  "hit-spark": {
+    "file": "assets/fx/hit-spark.png",
+    "frameW": 136,
+    "frameH": 80,
+    "columns": 4,
+    "frames": 16,
+    "fps": 30,
+    "pivotX": 44,
+    "pivotY": 64
+  },
+  "zap-hit": {
+    "file": "assets/fx/zap-hit.png",
+    "frameW": 144,
+    "frameH": 112,
+    "columns": 5,
+    "frames": 28,
+    "fps": 30,
+    "pivotX": 76,
+    "pivotY": 56
+  },
+  "collect-burst": {
+    "file": "assets/fx/collect-burst.png",
+    "frameW": 112,
+    "frameH": 108,
+    "columns": 7,
+    "frames": 42,
+    "fps": 30,
+    "pivotX": 56,
+    "pivotY": 94
+  },
+  "blast-bloom": {
+    "file": "assets/fx/blast-bloom.png",
+    "frameW": 144,
+    "frameH": 144,
+    "columns": 6,
+    "frames": 30,
+    "fps": 30,
+    "pivotX": 72,
+    "pivotY": 72
+  },
+  "poof": {
+    "file": "assets/fx/poof.png",
+    "frameW": 112,
+    "frameH": 92,
+    "columns": 7,
+    "frames": 49,
+    "fps": 30,
+    "pivotX": 56,
+    "pivotY": 80
+  },
+  "mana-burst": {
+    "file": "assets/fx/mana-burst.png",
+    "frameW": 208,
+    "frameH": 150,
+    "columns": 7,
+    "frames": 55,
+    "fps": 30,
+    "pivotX": 104,
+    "pivotY": 124
+  },
+  "firework-rocket": {
+    "file": "assets/fx/firework-rocket.png",
+    "frameW": 300,
+    "frameH": 300,
+    "columns": 11,
+    "frames": 115,
+    "fps": 30,
+    "pivotX": 150,
+    "pivotY": 288
+  },
+  "impact-frame": {
+    "file": "assets/fx/impact-frame.png",
+    "frameW": 320,
+    "frameH": 180,
+    "columns": 3,
+    "frames": 10,
+    "fps": 30,
+    "pivotX": 160,
+    "pivotY": 90
+  },
+  "lightning-strike": {
+    "file": "assets/fx/lightning-strike.png",
+    "frameW": 240,
+    "frameH": 264,
+    "columns": 11,
+    "frames": 91,
+    "fps": 30,
+    "pivotX": 120,
+    "pivotY": 228
+  },
+  "blast-chain": {
+    "file": "assets/fx/blast-chain.png",
+    "frameW": 144,
+    "frameH": 144,
+    "columns": 6,
+    "frames": 30,
+    "fps": 30,
+    "pivotX": 72,
+    "pivotY": 72
+  },
+  "coin-collect": {
+    "file": "assets/fx/coin-collect.png",
+    "frameW": 176,
+    "frameH": 116,
+    "columns": 8,
+    "frames": 75,
+    "fps": 30,
+    "pivotX": 60,
+    "pivotY": 102
+  },
+  "sunburst": {
+    "file": "assets/fx/sunburst.png",
+    "frameW": 128,
+    "frameH": 128,
+    "columns": 11,
+    "frames": 120,
+    "fps": 30,
+    "pivotX": 64,
+    "pivotY": 64,
+    "loop": true
+  },
+  "frost-nova": {
+    "file": "assets/fx/frost-nova.png",
+    "frameW": 288,
+    "frameH": 192,
+    "columns": 9,
+    "frames": 103,
+    "fps": 30,
+    "pivotX": 144,
+    "pivotY": 150
+  },
+  "small-explosion": {
+    "file": "assets/fx/small-explosion.png",
+    "frameW": 300,
+    "frameH": 240,
+    "columns": 12,
+    "frames": 163,
+    "fps": 30,
+    "pivotX": 150,
+    "pivotY": 196
+  },
+  "dirt-explosion": {
+    "file": "assets/fx/dirt-explosion.png",
+    "frameW": 260,
+    "frameH": 240,
+    "columns": 11,
+    "frames": 109,
+    "fps": 30,
+    "pivotX": 130,
+    "pivotY": 206
+  },
+  "muzzle-shotgun": {
+    "file": "assets/fx/muzzle-shotgun.png",
+    "frameW": 160,
+    "frameH": 88,
+    "columns": 8,
+    "frames": 97,
+    "fps": 30,
+    "pivotX": 44,
+    "pivotY": 82
+  },
+  "dark-explosion": {
+    "file": "assets/fx/dark-explosion.png",
+    "frameW": 280,
+    "frameH": 248,
+    "columns": 11,
+    "frames": 115,
+    "fps": 30,
+    "pivotX": 140,
+    "pivotY": 206
+  },
+  "spawn-portal": {
+    "file": "assets/fx/spawn-portal.png",
+    "frameW": 208,
+    "frameH": 150,
+    "columns": 10,
+    "frames": 115,
+    "fps": 30,
+    "pivotX": 104,
+    "pivotY": 122
+  },
+  "exclamation": {
+    "file": "assets/fx/exclamation.png",
+    "frameW": 84,
+    "frameH": 104,
+    "columns": 8,
+    "frames": 43,
+    "fps": 30,
+    "pivotX": 42,
+    "pivotY": 92
+  },
+  "confetti": {
+    "file": "assets/fx/confetti.png",
+    "frameW": 200,
+    "frameH": 140,
+    "columns": 9,
+    "frames": 103,
+    "fps": 30,
+    "pivotX": 100,
+    "pivotY": 126
+  }
+}

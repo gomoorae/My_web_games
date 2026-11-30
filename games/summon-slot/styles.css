@@ -1,0 +1,96 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0e0c14;
+  color: #f4efe6;
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#stage {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #1b1626 0%, #0b0910 100%);
+}
+
+#game-canvas {
+  display: block;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  background: #14111b;
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+}
+
+#portrait-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(11, 9, 16, 0.96);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.portrait-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 32px;
+  border: 2px solid #d4a353;
+  background: #1d1826;
+  border-radius: 6px;
+}
+
+.phone-icon {
+  width: 56px;
+  height: 36px;
+  border: 3px solid #f5cb75;
+  border-radius: 6px;
+  position: relative;
+}
+
+.phone-icon::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  width: 4px;
+  height: 12px;
+  background: #f5cb75;
+  transform: translateY(-50%);
+  border-radius: 2px;
+}
+
+.portrait-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f8e5b6;
+}
+
+.portrait-sub {
+  font-size: 14px;
+  color: #bfb5c9;
+}
+
+@media (orientation: portrait) {
+  #portrait-overlay {
+    display: flex;
+  }
+}
