@@ -8,7 +8,7 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.10.2',
+    version: '0.10.3',
 
     screen: {
       width: 480,
@@ -91,7 +91,7 @@
         fireImp: { src: 'assets/units/fireImp.png', height: 32, flipX: true },
         spiderling: { src: 'assets/units/spiderling.png', height: 18, flipX: true },
         spiderQueen: { src: 'assets/units/spiderQueen.png', height: 50, flipX: true },
-        snowDemon: { src: 'assets/units/snowDemon.png', height: 58, flipX: true },
+        snowDemon: { src: 'assets/units/snowDemon.png', height: 58, flipX: false },
         flameGeneral: { src: 'assets/units/flameGeneral.png', height: 58, flipX: true },
         demonKing: { src: 'assets/units/demonKing.png', height: 64, flipX: true },
       },
@@ -1211,8 +1211,8 @@
       },
       {
         id: 'itemEffect',
-        name: '부적 숙련',
-        label: '부적 효과 +5%',
+        name: '아이템 숙련',
+        label: '부적·약초·엽전 +5%',
         perLevel: 0.05,
         maxLevel: 5,
         costs: [20, 40, 70, 110, 160],
