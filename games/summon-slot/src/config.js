@@ -8,7 +8,9 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.10.4',
+    version: '0.10.5',
+    // Bump when any picture under assets/ changes (see withAssetRev in game.js).
+    assetsRev: '0.10.5',
 
     screen: {
       width: 480,

@@ -139,10 +139,18 @@
     return Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
   }
 
+  // On a web server, browsers keep old pictures for a while. Adding the picture revision to the
+  // address makes a changed picture load fresh together with the code that expects it.
+  function withAssetRev(src) {
+    const rev = CONFIG.assetsRev;
+    if (!rev || typeof location === 'undefined' || !/^https?:$/.test(String(location.protocol))) return src;
+    return src + (src.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(rev);
+  }
+
   function loadImageAsset(src) {
     if (typeof Image === 'undefined') return null;
     const img = new Image();
-    img.src = src;
+    img.src = withAssetRev(src);
     return img;
   }
 
