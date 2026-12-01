@@ -8,7 +8,7 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.10.3',
+    version: '0.10.4',
 
     screen: {
       width: 480,
@@ -91,7 +91,7 @@
         fireImp: { src: 'assets/units/fireImp.png', height: 32, flipX: true },
         spiderling: { src: 'assets/units/spiderling.png', height: 18, flipX: true },
         spiderQueen: { src: 'assets/units/spiderQueen.png', height: 50, flipX: true },
-        snowDemon: { src: 'assets/units/snowDemon.png', height: 58, flipX: false },
+        snowDemon: { src: 'assets/units/snowDemon.png', height: 58, flipX: true },
         flameGeneral: { src: 'assets/units/flameGeneral.png', height: 58, flipX: true },
         demonKing: { src: 'assets/units/demonKing.png', height: 64, flipX: true },
       },
@@ -110,11 +110,11 @@
         ogre: { src: 'assets/units/anim/ogre.png', frameW: 103, frameH: 102, anchorX: 55, anchorY: 101, bodyH: 96 },
         boss: { src: 'assets/units/anim/boss.png', frameW: 98, frameH: 97, anchorX: 47, anchorY: 96, bodyH: 96 },
         ghostArcher: { src: 'assets/units/anim/ghostArcher.png', frameW: 146, frameH: 97, anchorX: 57, anchorY: 96, bodyH: 96 },
-        ironDemon: { src: 'assets/units/anim/ironDemon.png', frameW: 135, frameH: 97, anchorX: 57, anchorY: 96, bodyH: 96 },
+        ironDemon: { src: 'assets/units/anim/ironDemon.png', frameW: 133, frameH: 99, anchorX: 57, anchorY: 98, bodyH: 96 },
         fireImp: { src: 'assets/units/anim/fireImp.png', frameW: 111, frameH: 98, anchorX: 56, anchorY: 97, bodyH: 96 },
         spiderling: { src: 'assets/units/anim/spiderling.png', frameW: 145, frameH: 100, anchorX: 56, anchorY: 99, bodyH: 96 },
         spiderQueen: { src: 'assets/units/anim/spiderQueen.png', frameW: 155, frameH: 132, anchorX: 66, anchorY: 131, bodyH: 120 },
-        snowDemon: { src: 'assets/units/anim/snowDemon.png', frameW: 125, frameH: 121, anchorX: 62, anchorY: 120, bodyH: 120 },
+        snowDemon: { src: 'assets/units/anim/snowDemon.png', frameW: 129, frameH: 122, anchorX: 65, anchorY: 121, bodyH: 120 },
         flameGeneral: { src: 'assets/units/anim/flameGeneral.png', frameW: 123, frameH: 121, anchorX: 50, anchorY: 120, bodyH: 120 },
         demonKing: { src: 'assets/units/anim/demonKing.png', frameW: 124, frameH: 121, anchorX: 53, anchorY: 120, bodyH: 120 },
       },

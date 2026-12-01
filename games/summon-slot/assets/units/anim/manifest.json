@@ -162,10 +162,10 @@
       "walkB",
       "attack"
     ],
-    "frameW": 135,
-    "frameH": 97,
+    "frameW": 133,
+    "frameH": 99,
     "anchorX": 57,
-    "anchorY": 96,
+    "anchorY": 98,
     "bodyH": 96
   },
   "fireImp": {
@@ -214,10 +214,10 @@
       "walkB",
       "attack"
     ],
-    "frameW": 125,
-    "frameH": 121,
-    "anchorX": 62,
-    "anchorY": 120,
+    "frameW": 129,
+    "frameH": 122,
+    "anchorX": 65,
+    "anchorY": 121,
     "bodyH": 120
   },
   "flameGeneral": {
