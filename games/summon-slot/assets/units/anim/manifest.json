@@ -162,10 +162,10 @@
       "walkB",
       "attack"
     ],
-    "frameW": 133,
-    "frameH": 99,
-    "anchorX": 57,
-    "anchorY": 98,
+    "frameW": 77,
+    "frameH": 98,
+    "anchorX": 32,
+    "anchorY": 97,
     "bodyH": 96
   },
   "fireImp": {

@@ -8,9 +8,9 @@
   'use strict';
 
   const CONFIG = {
-    version: '0.10.6',
+    version: '0.10.7',
     // Bump when any picture under assets/ changes (see withAssetRev in game.js).
-    assetsRev: '0.10.6',
+    assetsRev: '0.10.7',
 
     screen: {
       width: 480,
@@ -112,7 +112,7 @@
         ogre: { src: 'assets/units/anim/ogre.png', frameW: 103, frameH: 102, anchorX: 55, anchorY: 101, bodyH: 96 },
         boss: { src: 'assets/units/anim/boss.png', frameW: 98, frameH: 97, anchorX: 47, anchorY: 96, bodyH: 96 },
         ghostArcher: { src: 'assets/units/anim/ghostArcher.png', frameW: 146, frameH: 97, anchorX: 57, anchorY: 96, bodyH: 96 },
-        ironDemon: { src: 'assets/units/anim/ironDemon.png', frameW: 133, frameH: 99, anchorX: 57, anchorY: 98, bodyH: 96 },
+        ironDemon: { src: 'assets/units/anim/ironDemon.png', frameW: 77, frameH: 98, anchorX: 32, anchorY: 97, bodyH: 96 },
         fireImp: { src: 'assets/units/anim/fireImp.png', frameW: 111, frameH: 98, anchorX: 56, anchorY: 97, bodyH: 96 },
         spiderling: { src: 'assets/units/anim/spiderling.png', frameW: 145, frameH: 100, anchorX: 56, anchorY: 99, bodyH: 96 },
         spiderQueen: { src: 'assets/units/anim/spiderQueen.png', frameW: 155, frameH: 132, anchorX: 66, anchorY: 131, bodyH: 120 },
