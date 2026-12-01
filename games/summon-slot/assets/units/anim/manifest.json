@@ -214,10 +214,10 @@
       "walkB",
       "attack"
     ],
-    "frameW": 129,
-    "frameH": 122,
-    "anchorX": 65,
-    "anchorY": 121,
+    "frameW": 108,
+    "frameH": 121,
+    "anchorX": 49,
+    "anchorY": 120,
     "bodyH": 120
   },
   "flameGeneral": {

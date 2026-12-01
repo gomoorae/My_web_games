@@ -4,7 +4,7 @@ gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 
 
 | 게임 | 경로 |
 |---|---|
-| 소환 슬롯 · 슬롯 소환 성 지키기 | [게임](games/summon-slot/index.html?v=0.10.5) · [조작과 바뀐 점](games/summon-slot/README.md) |
+| 소환 슬롯 · 슬롯 소환 성 지키기 | [게임](games/summon-slot/index.html?v=0.10.6) · [조작과 바뀐 점](games/summon-slot/README.md) |
 | 무혼 비동 · 경공과 반격 액션 | [게임](games/muhon-bidong/index.html?v=1.31.0) · [조작과 제작 자료](games/muhon-bidong/README.md) |
 | 마지막 표행 · 무협 보따리 로그라이크 | [게임](games/last-delivery/) · [플레이 안내](games/last-delivery/README.md) |
 | 개울 RC 보트 랠리 · 보트 레이싱 | [게임](games/creek-rc-rally/index.html?v=0.12.0) |
