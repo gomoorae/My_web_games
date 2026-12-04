@@ -71,7 +71,7 @@
     BANK_CAP: 60, OVERFLOW_POINTS: 50,
     TIME_PER_EXTRA: 1, TIME_PER_CHAIN: 0.5, CHAIN_FREE: 2, TIME_PER_POWER: 1, TIME_COMBO: 2, TIME_DOUBLE_COLOR: 5,
     GAIN_FLOOR: 0.1, GAIN_DECAY: 0,
-    MOMENTUM_MOVE: 0.05, MOMENTUM_CHAIN: 0.02, MOMENTUM_GRACE_MS: 1200, MOMENTUM_DRAIN: 0.2,
+    MOMENTUM_MOVE: 0.07, MOMENTUM_CHAIN: 0.03, MOMENTUM_GRACE_MS: 2500, MOMENTUM_DRAIN: 0.08,
     FEVER_MS: 6000, FEVER_SCORE: 2
   };
 
@@ -954,5 +954,5 @@
       events.push({ type: 'shuffle' });
     }
   }
-  return { VERSION: '2.2.1', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
+  return { VERSION: '2.2.2', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
 });
