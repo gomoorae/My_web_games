@@ -3,30 +3,39 @@
   const $ = id => document.getElementById(id);
   const boardEl = $('board'), gemsEl = $('gems'), effects = $('effects'), dialog = $('overlay');
   const boardShell = boardEl.parentElement || (typeof document.querySelector === 'function' ? document.querySelector('.board-shell') : null);
+  const gameCard = (boardShell && typeof boardShell.closest === 'function' ? boardShell.closest('.game-card') : null)
+    || (typeof document.querySelector === 'function' ? document.querySelector('.game-card') : null);
   const live = new Match3.LiveRound();
   const names = ['노란 원', '하늘 사각형', '초록 마름모', '보라 삼각형', '파란 별', '주황 육각형'];
   const powerNames = { row: '가로 라인', column: '세로 라인', bomb: '폭탄', color: '컬러볼' };
   const marks = { row: '↔', column: '↕', bomb: '✦', color: '✧' };
   const colors = ['#dea751', '#6baabd', '#6caa8d', '#b59bce', '#738bc0', '#da8871'];
-  const PENDING_TTL_MS = 350, PARTICLE_LIMIT = 40, ARIA_INTERVAL_MS = 200;
+  const PENDING_TTL_MS = 350, PARTICLE_LIMIT = 40, ARIA_INTERVAL_MS = 200, BANNER_MS = 1300;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const STORE = 'gomoorae.match3.v2';
+  const RECORD_KEYS = ['bestScore', 'bestChain', 'bestRound'];
   const animations = new Set();
+  const banners = new Set();
   const gemMap = new Map();
   const ariaCache = new Array(64).fill('');
-  let record = { bestScore: 0, bestChain: 0, sound: true }, storageOK = true;
+  let record = { bestScore: 0, bestChain: 0, bestRound: 0, sound: true }, storageOK = true;
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || '{}') || {};
-    for (const key of ['bestScore', 'bestChain']) if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) record[key] = saved[key];
+    for (const key of RECORD_KEYS) if (Number.isSafeInteger(saved[key]) && saved[key] >= 0) record[key] = saved[key];
     if (typeof saved.sound === 'boolean') record.sound = saved.sound;
   } catch { storageOK = false; }
 
   let selected = null, gesture = null, targetIndex = null, pendingSwap = null;
   let hinted = [], focusIndex = 0, renderGen = 0, lastAriaAt = -Infinity;
   let last = null, lastAction = performance.now(), hintUntil = 0, stripUntil = 0;
-  let mode = 'start', previousBest = record.bestScore, resultShown = false;
-  let audio = null, shakeAnim = null, cellSize = 40, pitch = 46;
-  const hud = { score: null, seconds: null, fill: null, urgent: null, pauseDisabled: null, busy: null };
+  let mode = 'start', previousBest = record.bestScore, resultShown = false, feverCount = 0;
+  let audio = null, shakeAnim = null, bankPopAnim = null, cellSize = 40, pitch = 46;
+  const hud = {
+    score: null, roundText: null, effHidden: null, effText: null, seconds: null, fill: null,
+    bankFill: null, bankFull: null, bankValue: null, bonusText: null, bonusWarn: null, bonusFull: null,
+    urgent: null, clockTone: null, fever: null, momFill: null, momHot: null, momLabel: null,
+    pauseDisabled: null, busy: null
+  };
 
   const buttons = Array.from({ length: 64 }, (_, i) => {
     const button = document.createElement('button');
@@ -39,11 +48,23 @@
     return button;
   });
 
+  function formatSec(seconds) {
+    const rounded = Math.round(Math.max(0, seconds) * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
+  function formatClock(ms) {
+    const totalSec = Math.floor((Math.max(0, ms) + 1e-6) / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
   function saveRecord() {
     try {
       let latest = {};
       try { latest = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { /* Replace a damaged record on the next successful save. */ }
-      for (const key of ['bestScore', 'bestChain']) {
+      for (const key of RECORD_KEYS) {
         if (Number.isSafeInteger(latest[key]) && latest[key] >= 0) record[key] = Math.max(record[key], latest[key]);
       }
       localStorage.setItem(STORE, JSON.stringify(record));
@@ -53,13 +74,16 @@
   }
 
   function updateRecord() {
-    const changed = live.score > record.bestScore || live.maxChain > record.bestChain;
+    const reachedRound = live.status === 'idle' ? 0 : live.round;
+    const changed = live.score > record.bestScore || live.maxChain > record.bestChain || reachedRound > record.bestRound;
     record.bestScore = Math.max(record.bestScore, live.score);
     record.bestChain = Math.max(record.bestChain, live.maxChain);
+    record.bestRound = Math.max(record.bestRound, reachedRound);
     if (changed) saveRecord();
     $('bestScore').textContent = record.bestScore.toLocaleString('ko-KR');
     $('bestChain').textContent = record.bestChain ? `${record.bestChain}연쇄` : '—';
     $('currentChain').textContent = live.maxChain ? `${live.maxChain}연쇄` : '—';
+    $('bestRound').textContent = record.bestRound ? `${record.bestRound}라운드` : '—';
     $('newBest').hidden = !(live.score > previousBest);
   }
 
@@ -132,10 +156,9 @@
     clearHint();
   }
 
-  function setStrip(text, bonus = null, active = true, now = null) {
+  function setStrip(text, active = true, now = null) {
     $('comboText').textContent = text;
     $('comboText').classList.toggle('active', active);
-    if (bonus !== null) $('bonusText').textContent = bonus;
     stripUntil = now !== null ? now + 2000 : 0;
   }
 
@@ -147,10 +170,66 @@
     return animation;
   }
 
+  function removeBanner(entry) {
+    if (!banners.has(entry)) return;
+    banners.delete(entry);
+    if (entry.timer !== null && typeof clearTimeout === 'function') clearTimeout(entry.timer);
+    entry.el.remove();
+  }
+
+  function clearBanners() {
+    for (const entry of [...banners]) removeBanner(entry);
+  }
+
+  function cleanupBanners(now) {
+    for (const entry of [...banners]) {
+      if (now >= entry.removeAt) removeBanner(entry);
+    }
+  }
+
+  function showBanner(title, sub, kind, durationMs, now) {
+    clearBanners();
+    const el = document.createElement('div');
+    el.className = `banner banner-${kind}`;
+    const titleEl = document.createElement('strong');
+    titleEl.className = 'banner-title';
+    titleEl.textContent = title;
+    el.appendChild(titleEl);
+    if (sub) {
+      const subEl = document.createElement('span');
+      subEl.className = 'banner-sub';
+      subEl.textContent = sub;
+      el.appendChild(subEl);
+    }
+    effects.appendChild(el);
+    const at = now ?? performance.now();
+    const waitMs = durationMs + (reduced.matches ? 0 : 80);
+    const entry = { el, removeAt: at + waitMs, timer: null };
+    banners.add(entry);
+    if (!reduced.matches) {
+      el.addEventListener('animationend', () => removeBanner(entry), { once: true });
+    }
+    if (typeof setTimeout === 'function') {
+      entry.timer = setTimeout(() => removeBanner(entry), waitMs);
+    }
+  }
+
+  function popBonusText() {
+    if (reduced.matches) return;
+    if (bankPopAnim) bankPopAnim.cancel();
+    bankPopAnim = motion($('bonusText'), [
+      { transform: 'scale(1)' },
+      { transform: 'scale(1.18)' },
+      { transform: 'scale(1)' }
+    ], 220, 'cubic-bezier(.2,.8,.3,1)');
+  }
+
   function cancelMotion() {
     animations.forEach(a => a.cancel());
     animations.clear();
+    clearBanners();
     shakeAnim = null;
+    bankPopAnim = null;
     effects.replaceChildren();
   }
 
@@ -300,7 +379,16 @@
   }
 
   function resetHudCache() {
-    hud.score = hud.seconds = hud.fill = hud.urgent = hud.pauseDisabled = hud.busy = null;
+    for (const key of Object.keys(hud)) hud[key] = null;
+  }
+
+  function applyFeverVisual(on) {
+    if (on === hud.fever) return;
+    hud.fever = on;
+    if (boardShell) boardShell.classList.toggle('fever', on);
+    if (gameCard) gameCard.classList.toggle('fever', on);
+    $('clock').classList.toggle('fever', on);
+    $('momentumBar').classList.toggle('fever', on);
   }
 
   function syncBusy() {
@@ -316,6 +404,21 @@
       hud.score = live.score;
       $('score').textContent = live.score.toLocaleString('ko-KR');
     }
+    const roundText = `${live.round}라운드 · 남은 시간`;
+    if (roundText !== hud.roundText) {
+      hud.roundText = roundText;
+      $('roundLabel').textContent = roundText;
+    }
+    const effHidden = live.round < 2;
+    if (effHidden !== hud.effHidden) {
+      hud.effHidden = effHidden;
+      $('effBadge').hidden = effHidden;
+    }
+    const effText = effHidden ? '' : `시간 획득 ${Math.round(live.gainEfficiency() * 100)}%`;
+    if (effText !== hud.effText) {
+      hud.effText = effText;
+      $('effBadge').textContent = effText;
+    }
     const seconds = Math.ceil(live.remainingMs / 1000);
     if (seconds !== hud.seconds) {
       hud.seconds = seconds;
@@ -326,12 +429,76 @@
       hud.fill = fill;
       $('timeFill').style.transform = `scaleX(${fill})`;
     }
-    const urgent = seconds <= 10 && live.status !== 'idle';
+
+    const bankCap = Match3.LIVE.BANK_CAP || 60;
+    const bankFill = Math.min(1, Math.max(0, live.bank / bankCap)).toFixed(4);
+    if (bankFill !== hud.bankFill) {
+      hud.bankFill = bankFill;
+      $('bankFill').style.transform = `scaleX(${bankFill})`;
+    }
+    const bankFull = live.bank >= bankCap - 1e-9;
+    if (bankFull !== hud.bankFull) {
+      hud.bankFull = bankFull;
+      $('bankTrack').classList.toggle('full', bankFull);
+    }
+    if (hud.bankValue !== null && live.bank > hud.bankValue + 1e-9) {
+      popBonusText();
+    }
+    hud.bankValue = live.bank;
+
+    const bonusWarn = seconds <= 10 && live.status !== 'idle' && live.bank <= 0;
+    const bonusFull = !bonusWarn && bankFull;
+    const bonusText = bonusWarn
+      ? '시간을 벌지 못하면 끝나요!'
+      : bankFull
+        ? `다음 라운드 ${formatSec(bankCap)}초 (최대)`
+        : `다음 라운드 +${formatSec(live.bank)}초`;
+    if (bonusText !== hud.bonusText) {
+      hud.bonusText = bonusText;
+      $('bonusText').textContent = bonusText;
+    }
+    if (bonusWarn !== hud.bonusWarn) {
+      hud.bonusWarn = bonusWarn;
+      $('bonusText').classList.toggle('warn', bonusWarn);
+    }
+    if (bonusFull !== hud.bonusFull) {
+      hud.bonusFull = bonusFull;
+      $('bonusText').classList.toggle('full', bonusFull);
+    }
+
+    const fever = live.feverMs > 0;
+    applyFeverVisual(fever);
+
+    const urgent = seconds <= 10 && live.status !== 'idle' && !fever;
     if (urgent !== hud.urgent) {
       hud.urgent = urgent;
       $('clock').classList.toggle('urgent', urgent);
-      $('timeFill').style.background = urgent ? '#d97e69' : '#6fa895';
     }
+    const clockTone = fever ? 'fever' : urgent ? 'urgent' : 'normal';
+    if (clockTone !== hud.clockTone) {
+      hud.clockTone = clockTone;
+      $('timeFill').style.background = fever ? '#e4a33b' : urgent ? '#d97e69' : '#6fa895';
+    }
+
+    const momRatio = fever
+      ? (Match3.LIVE.FEVER_MS > 0 ? Math.min(1, Math.max(0, live.feverMs / Match3.LIVE.FEVER_MS)) : 0)
+      : Math.min(1, Math.max(0, live.momentum));
+    const momFill = momRatio.toFixed(4);
+    if (momFill !== hud.momFill) {
+      hud.momFill = momFill;
+      $('momentumFill').style.transform = `scaleX(${momFill})`;
+    }
+    const momHot = !fever && momRatio >= 0.7 - 1e-9;
+    if (momHot !== hud.momHot) {
+      hud.momHot = momHot;
+      $('momentumBar').classList.toggle('hot', momHot);
+    }
+    const momLabel = fever ? '폭주! 시계 정지 · 점수 ×2' : '기세';
+    if (momLabel !== hud.momLabel) {
+      hud.momLabel = momLabel;
+      $('momentumLabel').textContent = momLabel;
+    }
+
     const pauseDisabled = live.status !== 'running';
     if (pauseDisabled !== hud.pauseDisabled) {
       hud.pauseDisabled = pauseDisabled;
@@ -357,7 +524,6 @@
     if (stripUntil && now >= stripUntil) {
       $('comboText').textContent = '좋은 한 수를 찾아보세요';
       $('comboText').classList.remove('active');
-      $('bonusText').textContent = `시간 보너스 +${live.bonus}초`;
       stripUntil = 0;
     }
   }
@@ -365,15 +531,14 @@
   function handleEvents(events, now) {
     if (!events.length) return;
     let particlesLeft = PARTICLE_LIMIT;
-    let totalRemoved = 0, maxClearChain = 0, totalBonus = 0;
-    let bestClear = null, hadClear = false, hadOver = false;
+    let totalRemoved = 0, maxClearChain = 0;
+    let bestClear = null, hadClear = false, hadOver = false, hadRound = false;
     const shell = !reduced.matches && events.some(e => e.type === 'clear') ? effects.getBoundingClientRect() : null;
 
     for (const ev of events) {
       if (ev.type === 'clear') {
         hadClear = true;
         totalRemoved += ev.removed.length;
-        totalBonus += ev.bonusSeconds;
         if (ev.chain > maxClearChain) maxClearChain = ev.chain;
         if (!bestClear || ev.chain > bestClear.chain || (ev.chain === bestClear.chain && (ev.activated.length > bestClear.activated.length || ev.created.length > bestClear.created.length))) {
           bestClear = ev;
@@ -403,13 +568,28 @@
           if (ev.removed.length) {
             const pop = document.createElement('span');
             const isChain = ev.chain >= 2;
-            pop.className = isChain ? 'score-pop chain' : 'score-pop';
-            pop.textContent = isChain ? `${ev.chain}연쇄 +${ev.points.toLocaleString('ko-KR')}` : `+${ev.points.toLocaleString('ko-KR')}`;
+            pop.className = `score-pop${isChain ? ' chain' : ''}${ev.fever ? ' fever' : ''}`;
+            const ptsText = ev.points.toLocaleString('ko-KR');
+            pop.textContent = `${isChain ? `${ev.chain}연쇄 ` : ''}+${ptsText}${ev.fever ? ' ×2' : ''}`;
             const cx = sx / ev.removed.length, cy = sy / ev.removed.length;
-            const margin = isChain ? 72 : 42;
-            pop.style.left = `${shell.width > margin * 2 ? Math.min(shell.width - margin, Math.max(margin, cx)) : cx}px`;
-            pop.style.top = `${Math.max(50, cy)}px`;
+            const margin = isChain ? 84 : ev.fever ? 60 : 42;
+            const popX = shell.width > margin * 2 ? Math.min(shell.width - margin, Math.max(margin, cx)) : cx;
+            const maxPopY = ev.bonusSeconds > 0 && shell.height > 116 ? shell.height - 58 : shell.height;
+            const popY = Math.min(maxPopY, Math.max(50, cy));
+            pop.style.left = `${popX}px`;
+            pop.style.top = `${popY}px`;
             effect(pop);
+
+            if (ev.bonusSeconds > 0) {
+              const tPop = document.createElement('span');
+              tPop.className = 'time-pop';
+              tPop.textContent = `+${formatSec(ev.bonusSeconds)}초`;
+              const tMargin = 44;
+              const tX = shell.width > tMargin * 2 ? Math.min(shell.width - tMargin, Math.max(tMargin, cx)) : cx;
+              tPop.style.left = `${tX}px`;
+              tPop.style.top = `${popY + 34}px`;
+              effect(tPop);
+            }
           }
           for (const power of ev.activated.slice(0, 8)) {
             const rect = buttons[power.index].getBoundingClientRect();
@@ -435,6 +615,20 @@
             }
           }
         }
+      } else if (ev.type === 'round') {
+        hadRound = true;
+        const sub = ev.seconds <= 10 ? '마지막 기회!' : '';
+        showBanner(`${ev.round}라운드 · ${formatSec(ev.seconds)}초`, sub, 'round', BANNER_MS, now);
+        tone('power');
+      } else if (ev.type === 'fever') {
+        if (ev.on) {
+          feverCount++;
+          applyFeverVisual(true);
+          showBanner('폭주!', '', 'fever', BANNER_MS, now);
+          tone('power', 4);
+        } else {
+          applyFeverVisual(false);
+        }
       } else if (ev.type === 'land') {
         if (!reduced.matches && ev.speed >= 6) {
           const entry = gemMap.get(ev.id);
@@ -453,9 +647,9 @@
         }
       } else if (ev.type === 'invalid') {
         tone('wrong');
-        setStrip('같은 블록 3개가 이어지도록 바꿔보세요', null, false, now);
+        setStrip('같은 블록 3개가 이어지도록 바꿔보세요', false, now);
       } else if (ev.type === 'shuffle') {
-        setStrip('가능한 수가 없어 보드를 섞었어요', null, false, now);
+        setStrip('가능한 수가 없어 보드를 섞었어요', false, now);
       } else if (ev.type === 'over') {
         hadOver = true;
       }
@@ -469,12 +663,11 @@
           : bestClear.created.length
             ? `${powerNames[bestClear.created[0].special]} 탄생!`
             : '좋아요!';
-      const bonusLabel = totalBonus > 0
-        ? `+${totalBonus}초 · 누적 +${live.bonus}초`
-        : `시간 보너스 +${live.bonus}초`;
-      setStrip(label, bonusLabel, true, now);
+      setStrip(label, true, now);
       tone(bestClear.activated.length || bestClear.created.length ? 'power' : 'match', bestClear.chain);
       if (totalRemoved >= 9 || maxClearChain >= 3) shakeBoard();
+      updateRecord();
+    } else if (hadRound) {
       updateRecord();
     }
 
@@ -650,6 +843,7 @@
   function startRound() {
     live.reset();
     live.start();
+    feverCount = 0;
     releaseGesture();
     clearSelection();
     pendingSwap = null;
@@ -665,7 +859,7 @@
     resetHudCache();
     updateHud();
     touchAction();
-    setStrip('좋은 한 수를 찾아보세요', '시간 보너스 +0초', false);
+    setStrip('좋은 한 수를 찾아보세요', false);
     updateRecord();
     $('statusText').textContent = '두 칸을 차례로 누르거나, 옆 칸으로 밀어보세요.';
     last = performance.now();
@@ -714,12 +908,13 @@
         ? `최고기록 ${record.bestScore.toLocaleString('ko-KR')}점. 다음 연쇄는 더 크게!`
         : '두 칸을 차례로 눌러 같은 블록 3개를 이어보세요.';
     $('resultScore').textContent = live.score.toLocaleString('ko-KR');
+    $('resultRound').textContent = `${live.round}라운드`;
+    $('resultTime').textContent = formatClock(live.elapsedMs);
     $('resultChain').textContent = `${live.maxChain}연쇄`;
-    $('resultPowers').textContent = `${live.activated}회`;
-    $('resultBonus').textContent = `+${live.bonus}초`;
+    $('resultFever').textContent = `${feverCount}회`;
     $('resultStats').hidden = false;
     $('overlayBtn').textContent = '한 판 더 →';
-    $('overlayFootnote').textContent = storageOK ? '최고점수와 최대 연쇄를 저장했어요.' : '이번 기록은 이 화면에서 확인할 수 있어요.';
+    $('overlayFootnote').textContent = storageOK ? '최고점수·최대 연쇄·최고 라운드를 저장했어요.' : '이번 기록은 이 화면에서 확인할 수 있어요.';
     $('statusText').textContent = '시간 종료! 한 판 더 도전해보세요.';
     tone('end');
     showDialog('result');
@@ -727,6 +922,7 @@
 
   function frame(now) {
     requestAnimationFrame(frame);
+    cleanupBanners(now);
     if (dialog.open || (live.status !== 'running' && live.status !== 'ending')) {
       last = now;
       return;

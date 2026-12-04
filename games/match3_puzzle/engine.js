@@ -66,7 +66,14 @@
     return result;
   }
 
-  const LIVE = { SWAP_MS: 110, CLEAR_MS: 140, SHUFFLE_MS: 300, GRAVITY: 70, MAX_SPEED: 24, MAX_SUBSTEP_MS: 16 };
+  const LIVE = {
+    SWAP_MS: 110, CLEAR_MS: 140, SHUFFLE_MS: 300, GRAVITY: 70, MAX_SPEED: 24, MAX_SUBSTEP_MS: 16,
+    BANK_CAP: 60, OVERFLOW_POINTS: 50,
+    TIME_PER_EXTRA: 1, TIME_PER_CHAIN: 0.5, CHAIN_FREE: 2, TIME_PER_POWER: 1, TIME_COMBO: 2, TIME_DOUBLE_COLOR: 5,
+    GAIN_FLOOR: 0.1, GAIN_DECAY: 0.15,
+    MOMENTUM_MOVE: 0.05, MOMENTUM_CHAIN: 0.02, MOMENTUM_GRACE_MS: 1200, MOMENTUM_DRAIN: 0.2,
+    FEVER_MS: 6000, FEVER_SCORE: 2
+  };
 
   function resolveImpact(board, groups, preferred, directs) {
     const hit = new Set(), created = [], protectedCells = new Set(), activated = [];
@@ -283,13 +290,24 @@
     }
     reset() {
       this.status = 'idle';
-      this.remainingMs = BASE_SECONDS * 1000;
+      this.round = 1;
+      this.roundMs = BASE_SECONDS * 1000;
+      this.remainingMs = this.roundMs;
+      this.bank = 0;
       this.score = 0;
       this.bonus = 0;
+      this.playedMs = 0;
+      this.elapsedMs = 0;
+      this.momentum = 0;
+      this.feverMs = 0;
       this.maxChain = 0;
       this.moveCount = 0;
       this.created = 0;
       this.activated = 0;
+      this._sinceClearMs = 0;
+      this._drainStartMs = 0;
+      this._drainBase = 0;
+      this._lastMomentum = 0;
       this._swaps = [];
       this._backs = [];
       this._clears = new Map();
@@ -332,7 +350,39 @@
     start() {
       if (this.status === 'idle') {
         this.status = 'running';
-        this.remainingMs = BASE_SECONDS * 1000;
+        this.roundMs = BASE_SECONDS * 1000;
+        this.remainingMs = this.roundMs;
+      }
+    }
+    gainEfficiency() {
+      return Math.max(LIVE.GAIN_FLOOR, Math.pow(1 - LIVE.GAIN_DECAY, this.round - 1));
+    }
+    _advanceMomentum(dt) {
+      if (this.momentum <= 0) {
+        this.momentum = 0;
+        this._sinceClearMs = 0;
+        this._lastMomentum = 0;
+        return;
+      }
+      if (this.momentum !== this._lastMomentum) {
+        this._drainBase = this.momentum;
+        this._drainStartMs = Math.max(this._sinceClearMs, LIVE.MOMENTUM_GRACE_MS);
+        this._lastMomentum = this.momentum;
+      }
+      const prev = this._sinceClearMs;
+      this._sinceClearMs += dt;
+      if (this._sinceClearMs > LIVE.MOMENTUM_GRACE_MS) {
+        if (prev <= LIVE.MOMENTUM_GRACE_MS) {
+          this._drainBase = this.momentum;
+          this._drainStartMs = LIVE.MOMENTUM_GRACE_MS;
+        }
+        const drainedSec = (this._sinceClearMs - this._drainStartMs) / 1000;
+        this.momentum = Math.max(0, this._drainBase - LIVE.MOMENTUM_DRAIN * drainedSec);
+        if (this.momentum <= 0) {
+          this.momentum = 0;
+          this._sinceClearMs = 0;
+        }
+        this._lastMomentum = this.momentum;
       }
     }
     settled() {
@@ -379,11 +429,20 @@
           this.settled()
         ) {
           const wholeTicks = Math.floor((this._accum + 1e-9) / tick);
-          const maxSkip = Math.max(0, Math.floor((this.remainingMs - tick) / tick));
+          const maxSkip = this.feverMs > 0
+            ? Math.max(0, Math.floor((this.feverMs - tick) / tick))
+            : Math.max(0, Math.floor((this.remainingMs - tick) / tick));
           const skip = Math.min(wholeTicks, maxSkip);
           if (skip > 0) {
             const skipMs = skip * tick;
-            this.remainingMs -= skipMs;
+            this.elapsedMs += skipMs;
+            if (this.feverMs > 0) {
+              this.feverMs -= skipMs;
+            } else {
+              this._advanceMomentum(skipMs);
+              this.remainingMs -= skipMs;
+              this.playedMs += skipMs;
+            }
             this._accum = Math.max(0, this._accum - skipMs);
             continue;
           }
@@ -394,12 +453,41 @@
       return events;
     }
     _substep(dt, events) {
-      // 1. Timer countdown
+      // 1. Timer countdown, fever, and momentum drain
       if (this.status === 'running') {
-        this.remainingMs = Math.max(0, this.remainingMs - dt);
-        if (this.remainingMs <= 0) {
-          this.remainingMs = 0;
-          this.status = 'ending';
+        this.elapsedMs += dt;
+        let clockDt = dt;
+        if (this.feverMs > 0) {
+          const feverStep = Math.min(dt, this.feverMs);
+          this.feverMs = Math.max(0, this.feverMs - feverStep);
+          clockDt -= feverStep;
+          if (this.feverMs <= 0) {
+            this.feverMs = 0;
+            events.push({ type: 'fever', on: false });
+          }
+        }
+        if (clockDt > 0) {
+          this._advanceMomentum(clockDt);
+          let left = clockDt;
+          while (left > 0 && this.status === 'running') {
+            const used = Math.min(left, this.remainingMs);
+            this.remainingMs = Math.max(0, this.remainingMs - used);
+            this.playedMs += used;
+            left -= used;
+            if (this.remainingMs <= 0) {
+              this.remainingMs = 0;
+              if (this.bank > 0) {
+                const seconds = this.bank;
+                this.round++;
+                this.roundMs = seconds * 1000;
+                this.remainingMs = this.roundMs;
+                this.bank = 0;
+                events.push({ type: 'round', round: this.round, seconds });
+              } else {
+                this.status = 'ending';
+              }
+            }
+          }
         }
       }
 
@@ -730,8 +818,30 @@
         }
         const chain = bGroups.length ? 1 + maxTag : 1;
         const direct = bDirects.length > 0;
-        const points = res.hit.size * 10 * chain + res.created.length * 50;
-        const bonusSeconds = this.status === 'running' ? res.bonusSeconds : 0;
+        const running = this.status === 'running';
+        const fever = running && this.feverMs > 0;
+        const basePoints = res.hit.size * 10 * chain + res.created.length * 50;
+        const points = fever ? Math.round(basePoints * LIVE.FEVER_SCORE) : basePoints;
+
+        let sizeTime = 0, chainTime = 0, powerTime = 0, comboTime = 0;
+        if (running) {
+          sizeTime = bGroups.reduce((sum, g) => sum + Math.max(0, g.cells.size - 3), 0) * LIVE.TIME_PER_EXTRA;
+          chainTime = Math.max(0, chain - LIVE.CHAIN_FREE) * LIVE.TIME_PER_CHAIN;
+          powerTime = res.activated.length * LIVE.TIME_PER_POWER;
+          for (const [a, b] of bDirects) {
+            const ta = this.cells[a], tb = this.cells[b];
+            if (!ta || !tb || ta.state === 'clear' || tb.state === 'clear') continue;
+            if (ta.special && tb.special) {
+              comboTime += (ta.special === 'color' && tb.special === 'color')
+                ? LIVE.TIME_DOUBLE_COLOR
+                : LIVE.TIME_COMBO;
+            }
+          }
+        }
+        const timeParts = { size: sizeTime, chain: chainTime, power: powerTime, combo: comboTime };
+        const rawTime = sizeTime + chainTime + powerTime + comboTime;
+        const efficiency = this.gainEfficiency();
+        const bonusSeconds = running ? rawTime * efficiency : 0;
 
         const removed = [];
         for (const idx of res.hit) {
@@ -763,7 +873,15 @@
         this.score += points;
         if (bonusSeconds > 0) {
           this.bonus += bonusSeconds;
-          this.remainingMs += bonusSeconds * 1000;
+          const cap = Math.max(0, LIVE.BANK_CAP);
+          const room = Math.max(0, cap - this.bank);
+          const added = Math.min(bonusSeconds, room);
+          const overflow = bonusSeconds - added;
+          if (added >= room && this.bank <= cap) this.bank = cap;
+          else this.bank += added;
+          if (overflow > 0) {
+            this.score += Math.round(overflow * LIVE.OVERFLOW_POINTS * (fever ? LIVE.FEVER_SCORE : 1));
+          }
         }
         if (chain > this.maxChain) this.maxChain = chain;
         this.created += created.length;
@@ -775,11 +893,38 @@
           chain,
           points,
           bonusSeconds,
+          timeParts,
+          fever,
           removed,
           created,
           activated: res.activated,
           direct
         });
+
+        if (running && this.feverMs <= 0) {
+          const gain = (chain === 1 ? LIVE.MOMENTUM_MOVE : LIVE.MOMENTUM_CHAIN) * efficiency;
+          this.momentum += gain;
+          this._sinceClearMs = 0;
+          if (this.momentum >= 1 - 1e-9) {
+            if (LIVE.FEVER_MS > 0) {
+              this.momentum = 0;
+              this.feverMs = LIVE.FEVER_MS;
+              this._drainBase = 0;
+              this._drainStartMs = LIVE.MOMENTUM_GRACE_MS;
+              this._lastMomentum = 0;
+              events.push({ type: 'fever', on: true });
+            } else {
+              this.momentum = 1;
+              this._drainBase = 1;
+              this._drainStartMs = LIVE.MOMENTUM_GRACE_MS;
+              this._lastMomentum = 1;
+            }
+          } else {
+            this._drainBase = this.momentum;
+            this._drainStartMs = LIVE.MOMENTUM_GRACE_MS;
+            this._lastMomentum = this.momentum;
+          }
+        }
       }
     }
     _startShuffle(events) {
@@ -809,5 +954,5 @@
       events.push({ type: 'shuffle' });
     }
   }
-  return { VERSION: '2.1.0', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
+  return { VERSION: '2.2.0', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
 });
