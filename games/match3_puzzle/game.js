@@ -409,7 +409,7 @@
       hud.roundText = roundText;
       $('roundLabel').textContent = roundText;
     }
-    const effHidden = live.round < 2;
+    const effHidden = live.round < 2 || live.gainEfficiency() >= 1;
     if (effHidden !== hud.effHidden) {
       hud.effHidden = effHidden;
       $('effBadge').hidden = effHidden;
