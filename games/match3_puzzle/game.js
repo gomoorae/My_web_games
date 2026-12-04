@@ -6,10 +6,10 @@
   const gameCard = (boardShell && typeof boardShell.closest === 'function' ? boardShell.closest('.game-card') : null)
     || (typeof document.querySelector === 'function' ? document.querySelector('.game-card') : null);
   const live = new Match3.LiveRound();
-  const names = ['노란 원', '하늘 사각형', '초록 마름모', '보라 삼각형', '파란 별', '주황 육각형'];
+  const names = ['노란 원', '파란 사각형', '초록 마름모', '보라 삼각형', '분홍 별', '주홍 육각형'];
   const powerNames = { row: '가로 라인', column: '세로 라인', bomb: '폭탄', color: '컬러볼' };
   const marks = { row: '↔', column: '↕', bomb: '✦', color: '✧' };
-  const colors = ['#dea751', '#6baabd', '#6caa8d', '#b59bce', '#738bc0', '#da8871'];
+  const colors = ['#f5b301', '#2f7df6', '#1fb86f', '#9b51e0', '#ff5fa8', '#f0562f'];
   const PENDING_TTL_MS = 350, PARTICLE_LIMIT = 40, ARIA_INTERVAL_MS = 200, BANNER_MS = 1300;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const STORE = 'gomoorae.match3.v2';
@@ -386,6 +386,7 @@
     if (on === hud.fever) return;
     hud.fever = on;
     if (boardShell) boardShell.classList.toggle('fever', on);
+    if (document.body && document.body.classList) document.body.classList.toggle('fever', on);
     if (gameCard) gameCard.classList.toggle('fever', on);
     $('clock').classList.toggle('fever', on);
     $('momentumBar').classList.toggle('fever', on);
@@ -531,6 +532,7 @@
   function handleEvents(events, now) {
     if (!events.length) return;
     let particlesLeft = PARTICLE_LIMIT;
+    let raysLeft = 8;
     let totalRemoved = 0, maxClearChain = 0;
     let bestClear = null, hadClear = false, hadOver = false, hadRound = false;
     const shell = !reduced.matches && events.some(e => e.type === 'clear') ? effects.getBoundingClientRect() : null;
@@ -591,7 +593,17 @@
               effect(tPop);
             }
           }
-          for (const power of ev.activated.slice(0, 8)) {
+          for (const blast of (ev.feverBlasts || []).slice(0, raysLeft)) {
+            const rect = buttons[blast.index].getBoundingClientRect();
+            const x = rect.x - shell.x + rect.width / 2;
+            const y = rect.y - shell.y + rect.height / 2;
+            const ray = document.createElement('span');
+            ray.className = `ray ${blast.direction} fever`;
+            ray.style[blast.direction === 'row' ? 'top' : 'left'] = `${blast.direction === 'row' ? y : x}px`;
+            effect(ray);
+            raysLeft--;
+          }
+          for (const power of ev.activated.slice(0, raysLeft)) {
             const rect = buttons[power.index].getBoundingClientRect();
             const x = rect.x - shell.x + rect.width / 2;
             const y = rect.y - shell.y + rect.height / 2;
@@ -605,6 +617,7 @@
               ray.style.top = `${y}px`;
             }
             effect(ray);
+            raysLeft--;
           }
           for (const item of ev.created) {
             const entry = gemMap.get(item.id);

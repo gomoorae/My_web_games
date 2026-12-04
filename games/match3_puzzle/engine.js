@@ -72,11 +72,11 @@
     TIME_PER_EXTRA: 1, TIME_PER_CHAIN: 0.5, CHAIN_FREE: 2, TIME_PER_POWER: 1, TIME_COMBO: 2, TIME_DOUBLE_COLOR: 5,
     GAIN_FLOOR: 0.1, GAIN_DECAY: 0,
     MOMENTUM_MOVE: 0.07, MOMENTUM_CHAIN: 0.03, MOMENTUM_GRACE_MS: 2500, MOMENTUM_DRAIN: 0.08,
-    FEVER_MS: 6000, FEVER_SCORE: 2
+    FEVER_MS: 5000, FEVER_SCORE: 2, FEVER_BLAST: true, FEVER_CHAIN_TIME: 0
   };
 
-  function resolveImpact(board, groups, preferred, directs) {
-    const hit = new Set(), created = [], protectedCells = new Set(), activated = [];
+  function resolveImpact(board, groups, preferred, directs, feverBlast = false) {
+    const hit = new Set(), created = [], protectedCells = new Set(), activated = [], feverBlasts = [];
     const targets = new Map();
     const alive = t => Boolean(t) && t.state !== 'clear';
     const add = i => { if (i >= 0 && i < 64 && alive(board[i]) && !protectedCells.has(i)) hit.add(i); };
@@ -98,6 +98,20 @@
       }
     }
     groups.forEach(g => g.cells.forEach(add));
+    if (feverBlast && groups.length) {
+      const seenLanes = new Set();
+      for (const group of groups) {
+        for (const run of group.runs) {
+          if (!run.cells.length) continue;
+          const mid = run.cells[Math.floor(run.cells.length / 2)];
+          const laneKey = `${run.direction}:${run.direction === 'row' ? row(mid) : col(mid)}`;
+          if (seenLanes.has(laneKey)) continue;
+          seenLanes.add(laneKey);
+          feverBlasts.push({ index: mid, direction: run.direction });
+          line(row(mid), col(mid), run.direction);
+        }
+      }
+    }
     for (const [a, b] of directs) {
       const ta = board[a], tb = board[b];
       if (!alive(ta) || !alive(tb)) continue;
@@ -137,7 +151,7 @@
       }
     }
     const bonusSeconds = groups.reduce((sum, g) => sum + Math.max(0, g.cells.size - 3), 0);
-    return { hit, created, protectedCells, activated, bonusSeconds };
+    return { hit, created, protectedCells, activated, feverBlasts, bonusSeconds };
   }
 
   class Engine {
@@ -776,38 +790,45 @@
       for (const d of directs) seeds.push({ groups: [], directs: [d] });
       if (!seeds.length) return;
 
-      const evaluate = b => {
-        const res = resolveImpact(this.cells, b.groups, preferred, b.directs);
-        const foot = new Set(res.hit);
-        res.protectedCells.forEach(i => foot.add(i));
-        return { res, foot };
-      };
-      const items = seeds.map(b => ({ ...b, ...evaluate(b) }));
+      const buildBundles = (seedList, feverBlast) => {
+        const evaluate = b => {
+          const res = resolveImpact(this.cells, b.groups, preferred, b.directs, feverBlast);
+          const foot = new Set(res.hit);
+          res.protectedCells.forEach(i => foot.add(i));
+          return { res, foot };
+        };
+        const list = seedList.map(b => ({ ...b, ...evaluate(b) }));
 
-      let merged = true;
-      while (merged && items.length > 1) {
-        merged = false;
-        outer: for (let i = 0; i < items.length; i++) {
-          for (let j = i + 1; j < items.length; j++) {
-            let overlaps = false;
-            for (const cell of items[j].foot) {
-              if (items[i].foot.has(cell)) { overlaps = true; break; }
-            }
-            if (overlaps) {
-              const combined = {
-                groups: [...items[i].groups, ...items[j].groups],
-                directs: [...items[i].directs, ...items[j].directs]
-              };
-              items[i] = { ...combined, ...evaluate(combined) };
-              items.splice(j, 1);
-              merged = true;
-              break outer;
+        let merged = true;
+        while (merged && list.length > 1) {
+          merged = false;
+          outer: for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              let overlaps = false;
+              for (const cell of list[j].foot) {
+                if (list[i].foot.has(cell)) { overlaps = true; break; }
+              }
+              if (overlaps) {
+                const combined = {
+                  groups: [...list[i].groups, ...list[j].groups],
+                  directs: [...list[i].directs, ...list[j].directs]
+                };
+                list[i] = { ...combined, ...evaluate(combined) };
+                list.splice(j, 1);
+                merged = true;
+                break outer;
+              }
             }
           }
         }
-      }
+        return list;
+      };
 
-      for (const item of items) {
+      let bundleFeverBlast = this.status === 'running' && this.feverMs > 0 && Boolean(LIVE.FEVER_BLAST);
+      let items = buildBundles(seeds, bundleFeverBlast);
+
+      while (items.length) {
+        const item = items.shift();
         const { groups: bGroups, directs: bDirects, res } = item;
         let maxTag = 0;
         for (const g of bGroups) {
@@ -826,7 +847,7 @@
         let sizeTime = 0, chainTime = 0, powerTime = 0, comboTime = 0;
         if (running) {
           sizeTime = bGroups.reduce((sum, g) => sum + Math.max(0, g.cells.size - 3), 0) * LIVE.TIME_PER_EXTRA;
-          chainTime = Math.max(0, chain - LIVE.CHAIN_FREE) * LIVE.TIME_PER_CHAIN;
+          chainTime = Math.max(0, chain - LIVE.CHAIN_FREE) * LIVE.TIME_PER_CHAIN * (fever ? LIVE.FEVER_CHAIN_TIME : 1);
           powerTime = res.activated.length * LIVE.TIME_PER_POWER;
           for (const [a, b] of bDirects) {
             const ta = this.cells[a], tb = this.cells[b];
@@ -898,6 +919,7 @@
           removed,
           created,
           activated: res.activated,
+          feverBlasts: res.feverBlasts,
           direct
         });
 
@@ -924,6 +946,12 @@
             this._drainStartMs = LIVE.MOMENTUM_GRACE_MS;
             this._lastMomentum = this.momentum;
           }
+        }
+
+        const nextFeverBlast = this.status === 'running' && this.feverMs > 0 && Boolean(LIVE.FEVER_BLAST);
+        if (nextFeverBlast && !bundleFeverBlast && items.length) {
+          bundleFeverBlast = true;
+          items = buildBundles(items.map(rem => ({ groups: rem.groups, directs: rem.directs })), true);
         }
       }
     }
@@ -954,5 +982,5 @@
       events.push({ type: 'shuffle' });
     }
   }
-  return { VERSION: '2.2.2', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
+  return { VERSION: '2.3.0', SIZE, TYPES, BASE_SECONDS, LIVE, Engine, Round, LiveRound, matches, moves, canSwap, adjacent, specialKind };
 });

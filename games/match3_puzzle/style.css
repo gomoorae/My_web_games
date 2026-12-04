@@ -11,3 +11,36 @@ dialog{border:1px solid #e3e5da;border-radius:26px;background:#fffef9;padding:0;
 @media(max-width:800px){.page{max-width:590px;padding:18px 16px 24px}.edition{font-size:7px;letter-spacing:1px}.title-row{margin:23px 4px 21px}.workspace{grid-template-columns:minmax(0,1fr);gap:20px}.sidebar{display:grid;grid-template-columns:1fr}.record-card{padding:18px 20px}.best-score{font-size:34px}.record-title{display:inline-block;margin:12px 16px 0 0}.record-footer{margin-top:12px}.rules-card{padding:20px}.footer-note{margin:0 0 10px}h1{font-size:32px}.intro{font-size:12px}}
 @media(max-width:430px){:root{--tile-gap:4px;--board-pad:6px}.page{padding:14px 12px 20px}.edition{display:none}.title-row{margin:21px 4px 18px}.game-card{padding:14px;border-radius:21px}.hud{margin-bottom:10px}.score-block>strong{font-size:34px}.clock>strong{font-size:31px}.clock .stat-label{font-size:9px;gap:4px}.eff-badge{font-size:8px;padding:1px 4px}.combo-strip{font-size:10px;height:28px}#bonusText{font-size:9px}.momentum-bar{margin-bottom:8px}.momentum-label{font-size:9px}.board-shell{border-radius:14px}.banner{padding:12px 18px}.banner-sub{font-size:11px}.time-pop{font-size:12px;padding:4px 8px}.quiet-button{padding:7px 5px;font-size:10px}.game-toolbar{margin-top:10px}.controls{font-size:9px}.cell.selected{outline-width:2px;outline-offset:0;box-shadow:0 0 0 3px #fffef9}.power-mark{font-size:20px}.special-bomb{box-shadow:inset 0 0 0 2px #ffffffb3,inset 0 -3px 0 #00000014}.special-color{box-shadow:inset 0 0 0 2px #ffffffbd,inset 0 -4px 6px #273a3820}.stat-label #newBest{font-size:7px}.dialog-content{padding:26px 20px 20px}.dialog-content h2{font-size:21px}.dialog-description{font-size:11px}.intro{font-size:11px}.title-row h1{font-size:30px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.ray.fever{background:#ffcf5cf2;box-shadow:0 0 22px 6px #ee8324cc,0 0 10px #ffb838}.ray.row.fever{height:20px}.ray.column.fever{width:20px}
+/* 2.3.0 gem shapes: each block is its own silhouette in a distinct, saturated hue */
+.face,.demo,.mini-gem{background:transparent;box-shadow:none;border-radius:0}
+.type-0{--base:#f5b301;--hi:#ffe27a;--lo:#c98500}.type-1{--base:#2f7df6;--hi:#7db4ff;--lo:#1a56c4}.type-2{--base:#1fb86f;--hi:#74e3ab;--lo:#0d8a4f}.type-3{--base:#9b51e0;--hi:#c996f7;--lo:#6f2db5}.type-4{--base:#ff5fa8;--hi:#ffa6d1;--lo:#d92f7f}.type-5{--base:#f0562f;--hi:#ff9772;--lo:#c03411}
+.glyph{inset:7%;background:linear-gradient(165deg,var(--hi) 0%,var(--base) 46%,var(--lo) 100%);box-shadow:none;transform:none}
+.glyph::after{content:"";position:absolute;inset:24%;background:#ffffff47;clip-path:inherit;border-radius:inherit}
+.shape-0{inset:8%;border-radius:50%}
+.shape-1{inset:11%;border-radius:20%}
+.shape-2{inset:4%;border-radius:0;transform:none;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.shape-3{inset:6% 4% 9%;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.shape-4{inset:2% 2% 5%;clip-path:polygon(50% 0,63% 33%,99% 36%,71% 59%,80% 96%,50% 76%,20% 96%,29% 59%,1% 36%,37% 33%)}
+.shape-5{inset:9% 3%;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+.special-row,.special-column,.special-bomb{background:none;background-image:none;box-shadow:none;border-radius:0}
+.special-row .glyph,.special-column .glyph,.special-bomb .glyph{opacity:1}
+.special-row .glyph.shape-0,.special-column .glyph.shape-0,.special-bomb .glyph.shape-0{inset:8%}.special-row .glyph.shape-1,.special-column .glyph.shape-1,.special-bomb .glyph.shape-1{inset:11%}.special-row .glyph.shape-2,.special-column .glyph.shape-2,.special-bomb .glyph.shape-2{inset:4%}.special-row .glyph.shape-3,.special-column .glyph.shape-3,.special-bomb .glyph.shape-3{inset:6% 4% 9%}.special-row .glyph.shape-4,.special-column .glyph.shape-4,.special-bomb .glyph.shape-4{inset:2% 2% 5%}.special-row .glyph.shape-5,.special-column .glyph.shape-5,.special-bomb .glyph.shape-5{inset:9% 3%}
+.special-row .glyph::after,.special-column .glyph::after{background:#fffffff2;clip-path:none;border-radius:0}
+.special-row .glyph::after{inset:36% 0}.special-column .glyph::after{inset:0 36%}
+.special-row .glyph.shape-3::after{inset:48% 0 24%}
+.special-bomb .glyph::after{inset:24%;background:#1d222d;clip-path:none;border-radius:50%;box-shadow:0 0 0 2px #ffffffe6}
+.special-bomb .glyph.shape-3::after{inset:38% 26% 10%}
+.special-row .power-mark,.special-column .power-mark{color:var(--lo);text-shadow:none;font-size:clamp(15px,5.2vw,26px)}
+.special-bomb .power-mark{color:#fff;text-shadow:none;font-size:clamp(12px,3.6vw,20px)}
+.special-row .glyph.shape-3~.power-mark{padding-top:24%}.special-bomb .glyph.shape-3~.power-mark{padding-top:28%}
+.special-color{background:conic-gradient(from 20deg,#f0562f,#f5b301,#1fb86f,#2f7df6,#9b51e0,#ff5fa8,#f0562f);border-radius:50%;box-shadow:inset 0 0 0 3px #ffffffe0,0 2px 6px #0000003a}
+/* fever: the whole board changes mode */
+.board-shell.fever{background:linear-gradient(155deg,#43200f 0%,#2a1322 60%,#1c1230 100%)}
+.board-shell.fever::before{content:"";position:absolute;inset:-40%;z-index:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 46px,#ffb5471f 46px 70px);animation:fever-sweep 1.6s linear infinite}
+.game-card.fever{background:#fff3da}
+body.fever{background:radial-gradient(ellipse at 50% 30%,#ffd9a0aa,transparent 60%),#f7ead2}
+.clock.fever>strong{color:#d2571b}
+@keyframes fever-sweep{to{transform:translateX(70px)}}
+@media(prefers-reduced-motion:reduce){.board-shell.fever::before{animation:none}}
+.special-bomb .glyph.shape-4::after{inset:30% 31% 32%;box-shadow:none}.special-bomb .glyph.shape-4~.power-mark{font-size:clamp(10px,3vw,16px);padding-bottom:3%}
