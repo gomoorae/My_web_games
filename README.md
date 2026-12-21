@@ -1,9 +1,10 @@
 # My Games
 
-gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 페이지에서 게임을 선택하면 바로 이동합니다. 소환 슬롯을 상단에 소개하고 다른 게임은 아래 카드로 제공합니다.
+gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 페이지에서 게임을 선택하면 바로 이동합니다. 강호난투를 상단에 소개하고 다른 게임은 아래 카드로 제공합니다.
 
 | 게임 | 경로 |
 |---|---|
+| 강호난투 · 무협 난투 액션 | [게임](games/gangho-brawl/index.html?v=1.0.0) |
 | 소환 슬롯 · 슬롯 소환 성 지키기 | [게임](games/summon-slot/index.html?v=0.10.7) · [조작과 바뀐 점](games/summon-slot/README.md) |
 | 무혼 비동 · 경공과 반격 액션 | [게임](games/muhon-bidong/index.html?v=1.31.0) · [조작과 제작 자료](games/muhon-bidong/README.md) |
 | 마지막 표행 · 무협 보따리 로그라이크 | [게임](games/last-delivery/) · [플레이 안내](games/last-delivery/README.md) |

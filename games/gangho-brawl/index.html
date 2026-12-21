@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>강호난투 v1.0.0</title>
+  <link rel="stylesheet" href="styles.css?v=1.0.0">
+</head>
+<body>
+  <main id="stage">
+    <div id="viewport-wrap">
+      <canvas id="game-canvas" width="960" height="540" tabindex="0" aria-label="강호난투 벨트스크롤 게임 화면"></canvas>
+      <div id="practice" hidden aria-label="수련장 설정">
+        <div class="practice-row">
+          <button data-drill="grab">잡기</button>
+          <button data-drill="special">비기 L</button>
+          <button data-drill="air">공중 연계</button>
+          <button data-drill="wall">벽 연계</button>
+          <button data-drill="ultimate">초필살기</button>
+          <button data-drill="finish">보스 결착</button>
+          <button data-drill="duel">두목 결투</button>
+          <button data-drill="pattern">각성 대련</button>
+          <button data-drill="spar">자유 대련</button>
+          <button id="practice-exit">나가기</button>
+        </div>
+        <div class="practice-row">
+          <select id="practice-kind" aria-label="수련 상대">
+            <option value="thug">건달</option><option value="spearman">장창수</option>
+            <option value="assassin">암기수</option><option value="guard">호위무사</option>
+            <option value="brute">철권 거한</option><option value="swordmaster">혈영 검마</option>
+            <option value="bamboo_03">환영쌍도 연비</option><option value="snow_04">쇄빙대장 무강</option><option value="citadel_05">천명검황 백리현</option>
+          </select>
+          <select id="practice-weapon" aria-label="수련 무기">
+            <option value="none">맨손</option><option value="staff">육합봉</option>
+            <option value="sword">청강검</option><option value="firejar">화염주</option>
+          </select>
+          <button id="practice-side">방향 전환</button>
+          <button id="practice-gauge">극의 충전</button>
+          <button id="practice-speed">1배속</button>
+          <button id="practice-reset">다시 · R</button>
+        </div>
+      </div>
+      <div hidden>
+        <button id="btn-motion" type="button" aria-pressed="false">기존 동작</button>
+      </div>
+    </div>
+  </main>
+
+
+
+  <div id="portrait-overlay" role="alert" aria-live="polite">
+    <div class="portrait-box">
+      <div class="phone-icon" aria-hidden="true"></div>
+      <p class="portrait-title">가로로 돌려 주세요</p>
+      <p class="portrait-sub">강호난투는 가로 화면 전용입니다.</p>
+    </div>
+  </div>
+
+  <script type="module" src="game.js?v=1.0.0"></script>
+</body>
+</html>

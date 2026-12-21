@@ -91,3 +91,14 @@ h1 { margin: 0; font: 800 clamp(3.5rem, 7vw, 6rem)/1 "Barlow Condensed", Impact,
   *, *::before, *::after { transition: none !important; }
   .card:hover, .card:hover .thumb { transform: none; }
 }
+
+/* 긴 한글 플레이 버튼과 표지 글씨를 작은 화면에서도 온전히 표시한다. */
+.featured .play-label { white-space: nowrap; }
+.featured .card-bottom { flex-wrap: wrap; }
+.featured .card-number { top: auto; bottom: 12px; }
+@media (min-width: 681px) and (max-width: 960px) {
+  .featured { display: flex; }
+  .featured .card-visual { border-left: 0; border-bottom: 1px solid #465638; }
+  .featured .thumb { min-height: 0; height: auto; aspect-ratio: 16 / 10; }
+  .featured .description { max-width: none; }
+}
