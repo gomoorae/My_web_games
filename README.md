@@ -14,6 +14,7 @@ gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 
 | 별냠 · 별 수집 도약 게임 | [게임](games/star-munch/index.html) · [규칙과 소스 안내](games/star-munch/README.md) |
 | NEON TERRITORY · 숨은 그림 10스테이지 땅따먹기 | [게임](games/neon_territory/?v=0.6.5) · [규칙과 조작](games/neon_territory/README.md) |
 | 월하무쌍 · 세 전장의 무협 생존 액션 | [게임과 조작 안내](games/moonfall/index.html) |
+| 우주 해적 · 캐주얼 우주 인양 액션 | [게임](games/space-pirates/index.html?v=0.14.0) |
 | 매치3 퍼즐 | [게임](games/match3_puzzle/index.html) |
 | Brick Breaker | [게임](games/brick_breaker/index.html) |
 | 바이크 칼치기 | [게임](games/bike_game/index.html) |
@@ -72,6 +73,12 @@ PC 게임 페이지에서 **PC에서 시작**을 누르면 Godot 웹 빌드를 �
 
 - `games/moonfall/index.html`: 시작 화면, 전체 화면, 조작 안내
 - `games/moonfall/game/`: Godot 웹 내보내기 파일. `index.html`과 함께 생성된 파일을 같은 위치에 유지합니다.
+
+## 우주 해적
+
+[우주 해적 0.14.0 플레이](https://gomoorae.github.io/My_web_games/games/space-pirates/index.html?v=0.14.0) · 적함의 장비와 날개를 작살로 떼어 내 함선에 붙이는 캐주얼 액션 게임입니다. 기본 항로 9구간과 심우주를 탐험하세요. 격침되면 출격한 배와 화물을 잃지만 기지의 창고와 예비 함선은 남습니다.
+
+PC에서는 WASD나 방향키로, 휴대폰에서는 드래그로 이동합니다. 적 장비를 누르면 작살을 겁니다. 진행은 현재 브라우저에 자동 저장됩니다. 다른 기기에서 이어가려면 타이틀의 **저장 관리**에서 JSON 파일을 내보내고 다른 기기에서 불러오세요.
 
 ## 파일 구성
 
