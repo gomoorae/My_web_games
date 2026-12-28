@@ -14,6 +14,7 @@ gomoorae의 웹 게임 모음입니다. 어두운 아케이드 테마의 메인 
 | 별냠 · 별 수집 도약 게임 | [게임](games/star-munch/index.html) · [규칙과 소스 안내](games/star-munch/README.md) |
 | NEON TERRITORY · 숨은 그림 10스테이지 땅따먹기 | [게임](games/neon_territory/?v=0.6.5) · [규칙과 조작](games/neon_territory/README.md) |
 | 월하무쌍 · 세 전장의 무협 생존 액션 | [게임과 조작 안내](games/moonfall/index.html) |
+| 십이야 · 무협 대전 격투 | [게임](games/twelve-nights/index.html?v=2.5.1) |
 | 우주 해적 · 캐주얼 우주 인양 액션 | [게임](games/space-pirates/index.html?v=0.14.0) |
 | 매치3 퍼즐 | [게임](games/match3_puzzle/index.html) |
 | Brick Breaker | [게임](games/brick_breaker/index.html) |
@@ -73,6 +74,12 @@ PC 게임 페이지에서 **PC에서 시작**을 누르면 Godot 웹 빌드를 �
 
 - `games/moonfall/index.html`: 시작 화면, 전체 화면, 조작 안내
 - `games/moonfall/game/`: Godot 웹 내보내기 파일. `index.html`과 함께 생성된 파일을 같은 위치에 유지합니다.
+
+## 십이야
+
+[십이야 2.5.1 플레이](https://gomoorae.github.io/My_web_games/games/twelve-nights/index.html?v=2.5.1) · 열두 무인의 이야기를 따라 다섯 상대와 겨루는 1대1 무협 격투 게임입니다. 자유 대전, 한 기기 두 사람 대전, 십이연전, 수련장과 복기를 지원합니다.
+
+PC에서는 WASD로 이동하고 J와 K로 약공격과 강공격, L로 고유기, I로 잡기, O로 절기를 씁니다. 상대 반대쪽으로 걸으면 막고, 아래와 뒤를 함께 누르면 하단을 막습니다. H로 기술표를 열고 Esc로 일시정지합니다. 휴대폰은 터치 스틱과 버튼을 사용합니다. 두 사람 대전에는 키보드나 게임패드가 필요합니다.
 
 ## 우주 해적
 

@@ -33,6 +33,14 @@
     "detail": "KEYBOARD + TOUCH"
   },
   {
+    "title": "십이야",
+    "category": "FIGHTING · 무협 대전",
+    "description": "새벽을 알리는 종이 멎은 밤, 열두 무인이 각자의 이유로 맞섭니다. 무인마다 다른 무공과 결말을 만나고, 십이연전이나 한 기기 두 사람 대전에 도전하세요.",
+    "thumbnail": "thumbs/twelve-nights-v1.webp",
+    "url": "games/twelve-nights/index.html?v=2.5.1",
+    "detail": "KEYBOARD + TOUCH + GAMEPAD"
+  },
+  {
     "title": "우주 해적",
     "category": "CASUAL · 우주 인양 액션",
     "description": "작살로 적함의 날개를 통째로 끌어와 내 배에 붙이세요. 전리품을 싣고 귀환할까요, 더 큰 모함을 찾아 심우주로 갈까요?",
